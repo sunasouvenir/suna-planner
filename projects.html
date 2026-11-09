@@ -359,6 +359,13 @@
   .dayp .ic { width: 34px; flex: none; font-weight: 800; letter-spacing: -1px; font-size: 10.5px; }
   .dayp .tx { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; color: var(--ink-2); }
   .dayp .tx b { color: var(--ink); display: block; }
+  /* ---------- completed archive ---------- */
+  .mlabel { display: flex; align-items: baseline; gap: 6px; margin: 12px 4px 2px; font-size: 10px; font-weight: 700; color: var(--muted); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+  .mlabel::after { content: ""; flex: 1; border-bottom: 1px solid var(--line); transform: translateY(-3px); }
+  .mini.done-row .th { position: relative; }
+  .mini.done-row .th::after { content: "✓"; position: absolute; right: -3px; bottom: -3px; width: 15px; height: 15px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 8.5px; font-weight: 800; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--surface); }
+  .mini.done-row .pct { font-size: 10px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .mini.done-row .pct b { display: block; font-size: 12.5px; color: var(--ink); }
 </style>
 </head>
 <body>
@@ -851,6 +858,9 @@
       return;
     }
     // Projects starred in the edit screen get the big tracking card; a search shows plain results.
+    // Unless searching, finished projects leave Focus/Others and are listed in "Completed" by finish date.
+    var doneList = q ? [] : ps.filter(isDone).sort(function (a, b) { return doneAt(b) - doneAt(a); });
+    if (!q) ps = ps.filter(function (p) { return !isDone(p); });
     var focusList = q ? [] : ps.filter(function (p) { return p.focus; });
     if (focusList.length) body.insertAdjacentHTML('beforeend', '<div class="sec-t ti">Focus</div>');
     focusList.forEach(function (focus) {
@@ -870,7 +880,7 @@
     });
     var rest = ps.filter(function (p) { return focusList.indexOf(p) < 0; });
     if (rest.length) {
-      body.insertAdjacentHTML('beforeend', '<div class="sec-t ti">' + (focusList.length ? 'Others' : q ? 'Search results' : f === 'Done' ? 'Done' : 'Projects') + '<span>' + rest.length + (rest.length === 1 ? ' project' : ' projects') + '</span></div>');
+      body.insertAdjacentHTML('beforeend', '<div class="sec-t ti">' + (focusList.length ? 'Others' : q ? 'Search results' : 'Projects') + '<span>' + rest.length + (rest.length === 1 ? ' project' : ' projects') + '</span></div>');
       rest.forEach(function (p) {
         var a = document.createElement('a');
         a.className = 'mini';
@@ -883,6 +893,31 @@
         body.appendChild(a);
       });
     }
+    renderCompleted(body, doneList);
+  }
+  // Finish date = the day the last stage was reached (recorded by setStage), else last edit.
+  function doneAt(p) { return p.stageDates[p.stages.length] || p.updatedAt || 0; }
+  function renderCompleted(body, list) {
+    if (!list.length) return;
+    body.insertAdjacentHTML('beforeend', '<div class="sec-t ti">Completed<span>' + list.length + (list.length === 1 ? ' project' : ' projects') + ' · 최근 완료 순</span></div>');
+    var lastMonth = '';
+    list.forEach(function (p) {
+      var d = new Date(doneAt(p));
+      var month = d.getFullYear() + '.' + pad(d.getMonth() + 1);
+      if (month !== lastMonth) {
+        body.insertAdjacentHTML('beforeend', '<div class="mlabel">' + month + '</div>');
+        lastMonth = month;
+      }
+      var a = document.createElement('a');
+      a.className = 'mini done-row';
+      a.href = '#/p/' + p.id;
+      var sub = [stageLabel(p)].concat(whereList(p)).join(' · ');
+      a.innerHTML =
+        '<div class="th">' + esc(p.icon) + '</div>' +
+        '<div class="txt"><div class="nm">' + esc(p.name || '이름 없는 사업') + '</div><div class="sub">' + esc(sub) + '</div></div>' +
+        '<div class="pct"><b>' + mdw(d) + '</b>완료</div>';
+      body.appendChild(a);
+    });
   }
   function renderUpNext(q) {
     var box = $('upNext');
