@@ -366,6 +366,17 @@
   .mini.done-row .th::after { content: "✓"; position: absolute; right: -3px; bottom: -3px; width: 15px; height: 15px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 8.5px; font-weight: 800; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--surface); }
   .mini.done-row .pct { font-size: 10px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
   .mini.done-row .pct b { display: block; font-size: 12.5px; color: var(--ink); }
+  /* ---------- backup ---------- */
+  .backup { margin-top: 22px; background: var(--surface); border-radius: 18px; padding: 12px 14px; }
+  .backup .h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .backup .h b { font-size: 12.5px; }
+  .backup .h span { font-size: 9.5px; color: var(--muted); text-align: right; }
+  .backup p { font-size: 10px; color: var(--muted); margin: 4px 0 9px; line-height: 1.5; }
+  .backup .row { display: flex; gap: 8px; }
+  .backup .row button { flex: 1; border-radius: 99px; padding: 9px 0; font-size: 11px; font-weight: 700; border: 1px solid var(--accent); }
+  .backup .row .solid { background: var(--accent); color: var(--on-accent); }
+  .backup .msg { font-size: 10px; margin-top: 8px; color: var(--green); font-weight: 600; }
+  .backup .msg.err { color: var(--danger); }
 </style>
 </head>
 <body>
@@ -389,6 +400,13 @@
     <div class="search">🔍<input id="searchInput" type="search" placeholder="Search projects" aria-label="Search projects"><button type="button" class="f" id="filterBtn"></button></div>
     <div id="upNext"></div>
     <div id="listBody"></div>
+    <div class="backup">
+      <div class="h"><b class="ti">Backup</b><span id="bkLast"></span></div>
+      <p>사업 내용과 사진을 파일 하나로 저장해요. 폰을 바꾸거나 앱을 다시 설치할 때 이 파일로 불러올 수 있어요.</p>
+      <div class="row"><button type="button" class="solid" id="bkExport">Save backup</button><button type="button" id="bkImport">Load backup</button></div>
+      <div class="msg" id="bkMsg" hidden></div>
+      <input type="file" id="bkFile" accept="application/json,.json" hidden>
+    </div>
   </section>
 
   <!-- ============ CALENDAR ============ -->
@@ -1472,6 +1490,95 @@
     if (!$('detailView').hidden && current) renderDetail(current);
     else if (!$('listView').hidden) renderList();
   });
+  // ---------------- backup / restore ----------------
+  var BK_KEY = 'sunaProjects.lastBackup';
+  function bkMsg(text, err) {
+    var m = $('bkMsg');
+    m.hidden = !text; m.textContent = text || ''; m.classList.toggle('err', !!err);
+  }
+  function showLastBackup() {
+    var t = null;
+    try { t = +localStorage.getItem(BK_KEY) || null; } catch (e) {}
+    $('bkLast').textContent = t ? '마지막 백업 ' + mdw(new Date(t)) : '아직 백업한 적 없어요';
+  }
+  function stamp() { var d = new Date(); return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()); }
+  $('bkExport').addEventListener('click', function () {
+    flushSave();
+    bkMsg('백업 파일을 만드는 중…');
+    // Photos live in IndexedDB, so copy each one into the file as a data URL.
+    Promise.all(state.projects.map(function (p) {
+      return Promise.all(p.images.map(function (img) {
+        return imageSrc(img).then(function (src) { return { id: img.id, data: src }; });
+      })).then(function (imgs) {
+        var c = JSON.parse(JSON.stringify(p));
+        c.images = imgs.filter(function (x) { return x.data; });
+        return c;
+      });
+    })).then(function (projects) {
+      var json = JSON.stringify({ app: 'suna-projects', version: 1, exportedAt: Date.now(), projects: projects });
+      var name = 'suna-backup-' + stamp() + '.json';
+      function done() {
+        try { localStorage.setItem(BK_KEY, String(Date.now())); } catch (e) {}
+        showLastBackup();
+        bkMsg('백업 파일을 저장했어요 (' + projects.length + '개 사업)');
+      }
+      if (window.SunaApp && window.SunaApp.saveFile) {
+        window.onSunaSaved = function (ok) { if (ok) done(); else bkMsg('저장을 취소했어요', true); };
+        window.SunaApp.saveFile(name, json);
+      } else {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+        a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+        done();
+      }
+    }).catch(function () { bkMsg('백업 파일을 만들지 못했어요. 다시 시도해주세요', true); });
+  });
+  $('bkImport').addEventListener('click', function () { $('bkFile').click(); });
+  $('bkFile').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    this.value = '';
+    if (!f) return;
+    var r = new FileReader();
+    r.onerror = function () { bkMsg('파일을 읽지 못했어요', true); };
+    r.onload = function () {
+      var data;
+      try { data = JSON.parse(r.result); } catch (e) { data = null; }
+      if (!data || data.app !== 'suna-projects' || !Array.isArray(data.projects)) {
+        bkMsg('수나 수브니르 백업 파일이 아니에요', true);
+        return;
+      }
+      var n = data.projects.length;
+      ask({ msg: '백업 파일의 사업 ' + n + '개를 불러올까요? 같은 사업이 이미 있으면 더 최근에 고친 쪽으로 맞춰요.', ok: 'Load' }, function () {
+        bkMsg('불러오는 중…');
+        var added = 0, updated = 0;
+        data.projects.reduce(function (chain, raw) {
+          return chain.then(function () {
+            var imgs = Array.isArray(raw.images) ? raw.images : [];
+            return Promise.all(imgs.map(function (x) {
+              return x && typeof x.data === 'string' && x.data.indexOf('data:image/') === 0 ? storeImage(x.data) : null;
+            })).then(function (stored) {
+              var p = normalize(Object.assign({}, raw, { images: stored.filter(Boolean) }));
+              var cur = find(p.id);
+              if (!cur) { state.projects.push(p); added++; }
+              else if ((p.updatedAt || 0) >= (cur.updatedAt || 0)) {
+                cur.images.forEach(deleteImage);   // the backup's copies replace them
+                state.projects[state.projects.indexOf(cur)] = p; updated++;
+              }
+            });
+          });
+        }, Promise.resolve()).then(function () {
+          persist();
+          renderList();
+          bkMsg('불러왔어요 · 새로 추가 ' + added + '개, 최신으로 바뀐 사업 ' + updated + '개');
+        }).catch(function () { bkMsg('불러오는 중 문제가 생겼어요', true); });
+      });
+    };
+    r.readAsText(f);
+  });
+  showLastBackup();
+
   route();
 
   if ('serviceWorker' in navigator) {

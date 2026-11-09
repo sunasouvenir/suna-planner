@@ -20,6 +20,8 @@ import android.webkit.WebViewClient;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -32,6 +34,7 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String START_URL = "https://" + HOST + "/projects.html";
     private static final int PICK_FILES = 1;
+    private static final int SAVE_FILE = 2;
 
     private static final Map<String, String> MIME = new HashMap<>();
     static {
@@ -49,6 +52,7 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
+    private String pendingSave;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -104,10 +108,14 @@ public class MainActivity extends Activity {
                 fileCallback = callback;
                 Intent i = new Intent(Intent.ACTION_GET_CONTENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("image/*");
+                // Photos for <input accept="image/*">; anything else (the backup .json) opens the file picker.
+                boolean images = true;
+                String[] accept = params.getAcceptTypes();
+                if (accept != null) for (String a : accept) if (a != null && !a.isEmpty() && !a.startsWith("image/")) images = false;
+                i.setType(images ? "image/*" : "*/*");
                 i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 try {
-                    startActivityForResult(Intent.createChooser(i, "사진 선택"), PICK_FILES);
+                    startActivityForResult(Intent.createChooser(i, images ? "사진 선택" : "백업 파일 선택"), PICK_FILES);
                 } catch (ActivityNotFoundException e) {
                     fileCallback = null;
                     return false;
@@ -129,6 +137,19 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == SAVE_FILE) {
+            boolean ok = false;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null && pendingSave != null) {
+                try (OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) {
+                    out.write(pendingSave.getBytes(StandardCharsets.UTF_8));
+                    ok = true;
+                } catch (IOException | RuntimeException ignored) {
+                }
+            }
+            pendingSave = null;
+            web.evaluateJavascript("window.onSunaSaved && window.onSunaSaved(" + ok + ")", null);
+            return;
+        }
         if (requestCode != PICK_FILES || fileCallback == null) {
             super.onActivityResult(requestCode, resultCode, data);
             return;
@@ -166,8 +187,29 @@ public class MainActivity extends Activity {
         web.evaluateJavascript("window.dispatchEvent(new Event('pagehide'))", null);
     }
 
-    /** Lets the page recolor the system bars when the in-app Light/Dark switch is used. */
+    /** Page -> app calls: system bar colors and saving the backup file. */
     private class Bridge {
+        /** Opens the system "save as" screen and writes the backup there. */
+        @JavascriptInterface
+        public void saveFile(final String name, final String content) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    pendingSave = content;
+                    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("application/json");
+                    i.putExtra(Intent.EXTRA_TITLE, name);
+                    try {
+                        startActivityForResult(i, SAVE_FILE);
+                    } catch (ActivityNotFoundException e) {
+                        pendingSave = null;
+                        web.evaluateJavascript("window.onSunaSaved && window.onSunaSaved(false)", null);
+                    }
+                }
+            });
+        }
+
         @JavascriptInterface
         public void setBars(final String hex, final boolean lightBackground) {
             runOnUiThread(new Runnable() {
