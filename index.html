@@ -841,6 +841,23 @@
       <button type="button" class="regen-btn goal-confirm-btn" id="goalConfirmBtn">확인</button>
     </section>
 
+    <section aria-label="백업">
+      <div class="section-head"><h2>Backup</h2></div>
+      <p class="section-note">지금까지 적은 일정·우선순위·체크리스트·목표·메모를 파일 하나로 담아요. 다른 앱이나 새 폰에서 '백업 불러오기'로 그대로 옮길 수 있어요.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;">
+        <button type="button" class="regen-btn" id="bkSaveBtn">⬇ 백업 파일 저장</button>
+        <button type="button" class="regen-btn" id="bkCopyBtn">📋 백업 내용 복사</button>
+        <button type="button" class="regen-btn" id="bkLoadBtn">⬆ 백업 불러오기</button>
+        <input type="file" id="bkFile" accept=".json,application/json,text/plain" hidden>
+      </div>
+      <details style="margin-top:10px;">
+        <summary class="section-note" style="cursor:pointer;">파일이 안 열리면: 복사한 백업 내용을 붙여넣기</summary>
+        <textarea id="bkPaste" rows="4" placeholder="여기에 백업 내용을 붙여넣으세요" style="width:100%;margin-top:8px;"></textarea>
+        <button type="button" class="regen-btn" id="bkPasteBtn" style="margin-top:6px;">붙여넣은 백업 적용</button>
+      </details>
+      <p class="section-note" id="bkMsg" style="margin-top:8px;"></p>
+    </section>
+
     <div class="finish-row">
       <button class="mode-btn" id="editDoneBtn" type="button">✓ 완료 · 보기로 돌아가기</button>
     </div>
@@ -1741,6 +1758,64 @@
     }, 60);
   }, { passive: true });
   setActive(0);
+})();
+</script>
+<script>
+/* 백업 내보내기·불러오기: 'sunaPlanner.'로 시작하는 저장값을 모두 담아요 */
+(function () {
+  var PREFIX = 'sunaPlanner.';
+  function $(id) { return document.getElementById(id); }
+  function msg(s) { var m = $('bkMsg'); if (m) m.textContent = s; }
+  function collect() {
+    var data = {};
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf(PREFIX) === 0) data[k] = localStorage.getItem(k);
+      }
+    } catch (e) {}
+    return JSON.stringify({ app: 'suna-planner', version: 1, savedAt: new Date().toISOString(), data: data });
+  }
+  function stamp() { var d = new Date(); function z(n) { return (n < 10 ? '0' : '') + n; } return d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes()); }
+  function apply(text) {
+    var o;
+    try { o = JSON.parse(text); } catch (e) { msg('백업 내용을 읽지 못했어요. 파일이나 붙여넣은 내용을 다시 확인해 주세요.'); return; }
+    if (!o || o.app !== 'suna-planner' || !o.data || typeof o.data !== 'object') { msg('수나 플래너 백업이 아니에요.'); return; }
+    var keys = Object.keys(o.data).filter(function (k) { return k.indexOf(PREFIX) === 0; });
+    if (!keys.length) { msg('백업 안에 담긴 내용이 없어요.'); return; }
+    try { keys.forEach(function (k) { localStorage.setItem(k, String(o.data[k])); }); }
+    catch (e) { msg('저장 공간에 쓰지 못했어요.'); return; }
+    msg('불러왔어요. 화면을 새로 열게요…');
+    setTimeout(function () { location.reload(); }, 600);
+  }
+  function init() {
+    if (!$('bkSaveBtn')) return;
+    $('bkSaveBtn').addEventListener('click', function () {
+      try {
+        var blob = new Blob([collect()], { type: 'application/json' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'suna-planner-backup-' + stamp() + '.json';
+        document.body.appendChild(a); a.click();
+        setTimeout(function () { a.remove(); URL.revokeObjectURL(a.href); }, 1500);
+        msg('백업 파일을 저장했어요. 휴대폰 "다운로드" 폴더를 확인해 주세요. 저장이 안 되면 "백업 내용 복사"를 써 주세요.');
+      } catch (e) { msg('파일로 저장하지 못했어요. "백업 내용 복사"를 써 주세요.'); }
+    });
+    $('bkCopyBtn').addEventListener('click', function () {
+      var text = collect();
+      function fallback() { var ta = $('bkPaste'); ta.value = text; ta.closest('details').open = true; ta.select(); try { document.execCommand('copy'); msg('복사했어요. 카톡 나와의 채팅 같은 곳에 붙여넣어 두세요.'); } catch (e) { msg('아래 칸의 내용을 길게 눌러 전체 복사해 주세요.'); } }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { msg('복사했어요. 카톡 나와의 채팅 같은 곳에 붙여넣어 두세요.'); }, fallback);
+      else fallback();
+    });
+    $('bkLoadBtn').addEventListener('click', function () { $('bkFile').click(); });
+    $('bkFile').addEventListener('change', function () {
+      var f = this.files && this.files[0]; if (!f) return;
+      var r = new FileReader(); r.onload = function () { apply(String(r.result)); }; r.readAsText(f);
+      this.value = '';
+    });
+    $('bkPasteBtn').addEventListener('click', function () { apply($('bkPaste').value.trim()); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
 </script>
 </body>

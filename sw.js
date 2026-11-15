@@ -1,4 +1,4 @@
-const CACHE_NAME = 'suna-planner-v33';
+const CACHE_NAME = 'suna-planner-v34';
 const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function (event) {
