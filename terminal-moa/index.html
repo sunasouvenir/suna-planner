@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>터미널 모아</title>
+<meta name="theme-color" content="#0e4f5c">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f3ee,#0d1a1d);--card:light-dark(#ffffff,#15272b);--ink:light-dark(#14211f,#eef3f1);--mute:light-dark(#5e6b68,#9db0ad);--band:#0e4f5c;--band2:#0a3b45;--acc:#ff6b4a;--exp:#2f6fd6;--sub:#8a5a00;--line:light-dark(#e4ddd2,#24393e)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--band);color:#fff;padding:22px 16px 26px}
+.wrap{max-width:720px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{margin:0;font-size:clamp(28px,7vw,40px);line-height:1.05;font-weight:900;letter-spacing:-.02em}
+.sub{margin:6px 0 18px;color:#cfe3e4;font-size:15px}
+.gear{background:var(--band2);color:#fff;border:0;border-radius:12px;min-width:44px;height:44px;padding:0 14px;font-size:14px}
+form{background:#fff;color:#14211f;border-radius:18px;padding:14px;display:grid;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.route{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);gap:8px;align-items:end}
+label{display:grid;gap:4px;font-size:13px;color:#5e6b68;font-weight:500}
+form input{height:52px;border:2px solid #e4ddd2;border-radius:12px;padding:0 12px;font-size:20px;font-weight:700;color:#14211f;background:#fff;width:100%}
+form input[type=date]{font-size:16px;font-weight:500}
+form input:focus{border-color:var(--band);outline:none}
+.swap{height:52px;border:0;border-radius:12px;background:#eef3f1;color:var(--band);font-size:20px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.go{height:52px;border:0;border-radius:12px;background:var(--acc);color:#fff;font-weight:700;font-size:17px;padding:0 22px}
+.note{font-size:13px;color:#8a5a00;background:#fff4e0;border-radius:10px;padding:8px 10px;display:none}
+</style>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <h1>터미널 모아</h1>
+      <button class="gear" id="openSet" type="button">설정</button>
+    </div>
+    <p class="sub">도시 이름만 치면, 그 도시의 터미널을 전부 뒤져서 한 줄로 모아줘요.</p>
+    <form id="f" autocomplete="off">
+      <div class="route">
+        <label>출발 도시<input id="from" value="대구" required></label>
+        <button class="swap" id="swap" type="button" aria-label="출발 도착 바꾸기">⇄</button>
+        <label>도착 도시<input id="to" value="진주" required></label>
+      </div>
+      <div class="row2">
+        <label>날짜<input id="date" type="date"></label>
+        <button class="go" id="go">찾기</button>
+      </div>
+      <div class="note" id="dateNote">시외버스는 <b>오늘 시간표만</b>, 고속버스는 <b>오늘부터 2일 뒤까지만</b> 공공데이터에 올라와요.</div>
+    </form>
+  </div>
+</header>
+
+<style>
+main{padding:18px 16px 60px}
+.status{font-size:14px;color:var(--mute);margin:0 0 12px}
+.status b{color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.chip{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:0 14px;min-height:38px;font-size:14px}
+.chip[aria-pressed=true]{background:var(--band);border-color:var(--band);color:#fff}
+.tog{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute);margin:4px 0 14px;min-height:38px}
+.tog input{width:20px;height:20px;accent-color:var(--band)}
+.demo{background:#fff4e0;color:#8a5a00;border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:12px;display:none}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+li{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 14px;align-items:center}
+li.past{opacity:.45}
+.t{font-size:26px;font-weight:900;letter-spacing:-.02em;line-height:1}
+.arr{font-size:13px;color:var(--mute);grid-column:1}
+.where{grid-row:1/3;grid-column:2;display:grid;gap:4px}
+.term{font-weight:700;font-size:16px}
+.term small{font-weight:400;color:var(--mute)}
+.meta{font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 10px}
+.kind{grid-row:1/3;grid-column:3;font-size:12px;font-weight:700;border-radius:8px;padding:4px 8px;text-align:center}
+.kind.exp{background:light-dark(#e6eefc,#1b2d4d);color:light-dark(#2f6fd6,#8fb4f5)}
+.kind.sub{background:light-dark(#fff1d6,#3b2c0c);color:light-dark(#8a5a00,#f0c46a)}
+.price{font-weight:700;color:var(--ink)}
+.empty{text-align:center;color:var(--mute);padding:40px 10px}
+details{margin-top:24px;font-size:13px;color:var(--mute)}
+details pre{white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;max-height:300px;overflow:auto}
+.copy{margin-top:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;min-height:40px;padding:0 12px}
+</style>
+<main class="wrap">
+  <p class="status" id="status">출발·도착 도시를 넣고 찾기를 눌러주세요.</p>
+  <div class="demo" id="demoNote">예시 화면이에요 · 실제 시간표가 아니에요. 설정에서 인증키를 넣으면 진짜 시간표가 나와요.</div>
+  <div class="chips" id="kinds"></div>
+  <div class="chips" id="terms"></div>
+  <label class="tog" id="pastWrap"><input type="checkbox" id="hidePast" checked> 이미 떠난 버스 숨기기</label>
+  <ul id="list"></ul>
+  <details id="logBox"><summary>조회 기록 (안 될 때 이걸 복사해서 보여주세요)</summary><pre id="log"></pre><button class="copy" id="copyLog" type="button">기록 복사</button></details>
+</main>
+
+<style>
+dialog{border:0;border-radius:20px;padding:20px;width:min(520px,calc(100% - 24px));background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{margin:0 0 8px;font-size:22px}
+dialog p{margin:0 0 12px;font-size:14px;color:var(--mute)}
+dialog input[type=password],dialog input[type=text]{width:100%;height:48px;border:2px solid var(--line);border-radius:12px;padding:0 12px;font-size:16px;background:var(--bg);color:var(--ink)}
+.drow{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.drow button{min-height:44px;border-radius:12px;padding:0 16px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.drow .pri{background:var(--band);color:#fff;border-color:var(--band)}
+</style>
+<dialog id="set">
+  <h2>설정</h2>
+  <p>공공데이터포털에서 받은 <b>일반 인증키</b>를 넣어주세요. '국토교통부_(TAGO)_고속버스정보'와 '국토교통부_(TAGO)_시외버스정보' 둘 다 활용신청이 돼 있어야 해요. 키는 이 폰 안에만 저장돼요.</p>
+  <input type="password" id="key" placeholder="인증키 붙여넣기">
+  <label class="tog"><input type="checkbox" id="showKey"> 키 보이기</label>
+  <div class="drow">
+    <button class="pri" id="saveKey" type="button">저장</button>
+    <button id="demoBtn" type="button">예시 화면 보기</button>
+    <button id="clearCache" type="button">터미널 목록 새로고침</button>
+    <button id="closeSet" type="button">닫기</button>
+  </div>
+</dialog>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const BASE = 'https://apis.data.go.kr/1613000/';
+const SVC = {
+  exp: { label:'고속', names:['ExpBusInfo','ExpBusInfoService'], terms:'GetExpBusTrminlList', city:'GetCtyCodeList', sched:'GetStrtpntAlocFndExpbusInfo' },
+  sub: { label:'시외', names:['SuburbsBusInfo','SuburbsBusInfoService'], terms:'GetSuberbsBusTrminlList', city:'GetCtyCodeList', sched:'GetStrtpntAlocFndSuberbsBusInfo' }
+};
+const store = {
+  get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } },
+  set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} },
+  clear(prefix){ try{ Object.keys(localStorage).filter(k=>k.startsWith(prefix)).forEach(k=>localStorage.removeItem(k)); }catch(e){} }
+};
+let memKey = store.get('tm.key') || '';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const logLines = []; let netFails = 0;
+const log = m => { logLines.push(m); $('log').textContent = logLines.join('\n'); };
+
+const today = () => { const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+$('date').value = today();
+const ymd = () => $('date').value.replaceAll('-','');
+const isToday = () => $('date').value === today();
+const checkDate = () => { $('dateNote').style.display = isToday() ? 'none' : 'block'; $('pastWrap').style.display = isToday() ? 'flex' : 'none'; };
+checkDate();
+$('date').addEventListener('change', checkDate);
+
+/* ---------- API ---------- */
+async function call(type, op, params){
+  const s = SVC[type];
+  const order = s.ok ? [s.ok, ...s.names.filter(n=>n!==s.ok)] : s.names;
+  const key = memKey.includes('%') ? memKey : encodeURIComponent(memKey);
+  let lastErr;
+  const ops = s.opCase === 'lower' ? [op[0].toLowerCase()+op.slice(1), op] : [op, op[0].toLowerCase()+op.slice(1)];
+  for (const name of order) for (const o of ops){
+    const q = new URLSearchParams({ _type:'json', ...params });
+    const url = BASE + name + '/' + o + '?serviceKey=' + key + '&' + q;
+    try{
+      const res = await fetch(url);
+      const txt = await res.text();
+      if (txt.trim().startsWith('<')){
+        const m = txt.match(/<(returnAuthMsg|resultMsg|errMsg)>([^<]*)</);
+        throw new Error((m ? m[2] : 'XML 응답') + ' (HTTP ' + res.status + ')');
+      }
+      const j = JSON.parse(txt);
+      const eh = j?.OpenAPI_ServiceResponse?.cmmMsgHeader;
+      if (eh) throw new Error((eh.returnAuthMsg || eh.errMsg) + ' (' + eh.returnReasonCode + ')');
+      const h = j?.response?.header;
+      if (h && h.resultCode !== '00') throw new Error(h.resultMsg || ('코드 ' + h.resultCode));
+      if (!j?.response) throw new Error('알 수 없는 응답: ' + txt.slice(0,120));
+      s.ok = name; s.opCase = o[0] === o[0].toLowerCase() ? 'lower' : 'upper';
+      const b = j.response.body || {};
+      let items = b.items?.item ?? [];
+      if (!Array.isArray(items)) items = [items];
+      return { items, total: +b.totalCount || items.length };
+    }catch(e){ lastErr = e; if (/Failed to fetch|NetworkError|Load failed/i.test(e.message)) { netFails++; break; } }
+  }
+  throw lastErr;
+}
+async function callAll(type, op, params){
+  const out = [];
+  for (let page = 1; page <= 10; page++){
+    const r = await call(type, op, { ...params, numOfRows: 500, pageNo: page });
+    out.push(...r.items);
+    if (out.length >= r.total || !r.items.length) break;
+  }
+  return out;
+}
+async function pool(tasks, n){
+  const results = []; let i = 0;
+  async function worker(){ while (i < tasks.length){ const k = i++; results[k] = await tasks[k](); } }
+  await Promise.all(Array.from({length: Math.min(n, tasks.length)}, worker));
+  return results;
+}
+
+/* 도시 이름 → 그 도시 터미널 전부 (이름 검색 + 도시코드 검색 합치기) */
+async function findTerminals(type, q){
+  const ck = 'tm.terms2.' + type + '.' + q;
+  const cached = store.get(ck);
+  if (cached && Date.now() - cached.at < 7*864e5) return cached.list;
+  const map = new Map();
+  const add = t => { if (t?.terminalId) map.set(t.terminalId, t.terminalNm); };
+  let byName = [], codes = [];
+  try{
+    byName = (await callAll(type, SVC[type].terms, { terminalNm: q })).filter(t => String(t.terminalNm).includes(q));
+  }catch(e){ log(`[${SVC[type].label}] 이름으로 터미널 찾기 실패: ${e.message}`); }
+  try{
+    const cities = await callAll(type, SVC[type].city, {});
+    codes = cities.filter(c => String(c.cityName).includes(q)).map(c => c.cityCode);
+  }catch(e){ log(`[${SVC[type].label}] 도시코드 목록 실패: ${e.message}`); }
+  /* 도시 이름으로 검색했으면, 다른 도시에 있는 비슷한 이름(예: 경북의 '대구대')은 빼기 */
+  byName.filter(t => !codes.length || !t.cityName || String(t.cityName).includes(q)).forEach(add);
+  try{
+    for (const code of codes){
+      try{ (await callAll(type, SVC[type].terms, { cityCode: code })).forEach(add); }
+      catch(e){ log(`[${SVC[type].label}] 도시코드 ${code} 터미널 실패: ${e.message}`); }
+    }
+  }catch(e){ log(`[${SVC[type].label}] 터미널 목록 실패: ${e.message}`); }
+  const list = [...map].map(([id, nm]) => ({ id, nm }));
+  if (list.length) store.set(ck, { at: Date.now(), list });
+  return list;
+}
+
+const t2 = v => { const s = String(v ?? ''); return s.length >= 12 ? s.slice(8,10)+':'+s.slice(10,12) : ''; };
+const mins = v => { const s = String(v ?? ''); return s.length >= 12 ? Date.UTC(+s.slice(0,4), +s.slice(4,6)-1, +s.slice(6,8), +s.slice(8,10), +s.slice(10,12))/6e4 : NaN; };
+
+async function search(from, to){
+  logLines.length = 0; netFails = 0; log(`검색: ${from} → ${to}, ${ymd()}`);
+  const types = isToday() ? ['exp','sub'] : ['exp'];
+  const buses = []; let tCount = { dep:new Set(), arr:new Set() }, calls = 0, fails = 0;
+  for (const type of types){
+    setStatus(`${SVC[type].label}버스 터미널 찾는 중…`);
+    const [deps, arrs] = await Promise.all([findTerminals(type, from), findTerminals(type, to)]);
+    log(`[${SVC[type].label}] 출발 터미널 ${deps.length}곳: ${deps.map(d=>d.nm).join(', ') || '없음'}`);
+    log(`[${SVC[type].label}] 도착 터미널 ${arrs.length}곳: ${arrs.map(d=>d.nm).join(', ') || '없음'}`);
+    deps.forEach(d => tCount.dep.add(d.nm)); arrs.forEach(a => tCount.arr.add(a.nm));
+    const tasks = [];
+    for (const d of deps) for (const a of arrs) tasks.push(async () => {
+      calls++;
+      try{
+        const items = await callAll(type, SVC[type].sched, { depTerminalId: d.id, arrTerminalId: a.id, depPlandTime: ymd() });
+        items.forEach(it => buses.push({ type, dep: it.depPlandTime, arr: it.arrPlandTime, from: it.depPlaceNm || d.nm, to: it.arrPlaceNm || a.nm, grade: it.gradeNm || '', fare: it.charge }));
+      }catch(e){
+        if (!/NODATA|데이터|no data/i.test(e.message)){ fails++; log(`[${SVC[type].label}] ${d.nm}→${a.nm}: ${e.message}`); }
+      }
+      setStatus(`${SVC[type].label}버스 시간표 모으는 중… ${calls}/${tasks.length}`);
+    });
+    await pool(tasks, 6);
+  }
+  const seen = new Set();
+  const uniq = buses.filter(b => { const k = [b.type,b.dep,b.from,b.to,b.grade,b.fare].join('|'); if (seen.has(k)) return false; seen.add(k); return true; });
+  buses.length = 0; buses.push(...uniq);
+  log(`완료: 버스 ${buses.length}대, 실패 ${fails}건`);
+  return { buses, depN: tCount.dep.size, arrN: tCount.arr.size, fails, net: netFails > 0 && !buses.length && !tCount.dep.size };
+}
+
+/* ---------- 화면 ---------- */
+let state = { buses: [], kind: 'all', off: new Set() };
+function setStatus(html){ $('status').innerHTML = html; }
+
+function render(){
+  const now = new Date(); const nowM = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes())/6e4;
+  const terms = [...new Set(state.buses.map(b => b.from))].sort();
+  const kinds = [...new Set(state.buses.map(b => b.type))];
+  $('kinds').innerHTML = kinds.length > 1 ? [['all','전체'],['exp','고속만'],['sub','시외만']].map(([k,l]) => `<button class="chip" data-k="${k}" aria-pressed="${state.kind===k}">${l}</button>`).join('') : '';
+  $('terms').innerHTML = terms.length > 1 ? terms.map(t => `<button class="chip" data-t="${esc(t)}" aria-pressed="${!state.off.has(t)}">${esc(t)}</button>`).join('') : '';
+  const hide = isToday() && $('hidePast').checked;
+  const rows = state.buses
+    .filter(b => state.kind === 'all' || b.type === state.kind)
+    .filter(b => !state.off.has(b.from))
+    .filter(b => !hide || mins(b.dep) >= nowM)
+    .sort((a,b) => String(a.dep).localeCompare(String(b.dep)));
+  if (!rows.length){ $('list').innerHTML = `<li class="empty" style="display:block">${state.buses.length ? '조건에 맞는 버스가 없어요.' : '이 날짜에 다니는 버스를 못 찾았어요.'}</li>`; return; }
+  $('list').innerHTML = rows.map(b => {
+    const dur = mins(b.arr) - mins(b.dep);
+    const past = isToday() && mins(b.dep) < nowM;
+    return `<li class="${past?'past':''}">
+      <span class="t">${esc(t2(b.dep))}</span>
+      <span class="arr">${b.arr ? '도착 ' + esc(t2(b.arr)) : ''}</span>
+      <div class="where"><span class="term">${esc(b.from)} <small>→ ${esc(b.to)}</small></span>
+        <span class="meta">${b.grade ? `<span>${esc(b.grade)}</span>` : ''}${dur > 0 ? `<span>${Math.floor(dur/60) ? Math.floor(dur/60)+'시간 ' : ''}${dur%60}분</span>` : ''}${b.fare ? `<span class="price">${Number(b.fare).toLocaleString('ko-KR')}원</span>` : ''}</span></div>
+      <span class="kind ${b.type}">${SVC[b.type].label}</span></li>`;
+  }).join('');
+}
+$('kinds').addEventListener('click', e => { const k = e.target.dataset?.k; if (k){ state.kind = k; render(); } });
+$('terms').addEventListener('click', e => { const t = e.target.dataset?.t; if (t){ state.off.has(t) ? state.off.delete(t) : state.off.add(t); render(); } });
+$('hidePast').addEventListener('change', render);
+$('swap').addEventListener('click', () => { const a = $('from').value; $('from').value = $('to').value; $('to').value = a; });
+
+$('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const from = $('from').value.trim(), to = $('to').value.trim();
+  if (!from || !to) return;
+  store.set('tm.last', { from, to });
+  $('demoNote').style.display = 'none';
+  if (!memKey){ setStatus('먼저 <b>설정</b>에서 인증키를 넣어주세요.'); $('set').showModal(); return; }
+  $('go').disabled = true; $('list').innerHTML = '';
+  try{
+    const r = await search(from, to);
+    state = { buses: r.buses, kind: 'all', off: new Set() };
+    if (r.net){ setStatus('인터넷 연결이 막혀서 조회를 못 했어요. 미리보기 화면이 아니라 크롬 같은 브라우저(깃허브 주소)에서 열어주세요.'); $('list').innerHTML=''; $('go').disabled=false; return; }
+    setStatus(`<b>${esc(from)}</b> 터미널 ${r.depN}곳 → <b>${esc(to)}</b> 터미널 ${r.arrN}곳 · 버스 <b>${r.buses.length}대</b>${r.fails ? ` · 실패 ${r.fails}건 (아래 조회 기록 확인)` : ''}`);
+    if (r.fails || !r.buses.length) $('logBox').open = true;
+    render();
+  }catch(err){
+    setStatus('조회 중 문제가 생겼어요. 아래 조회 기록을 확인해주세요.'); log('오류: ' + err.message); $('logBox').open = true;
+  }
+  $('go').disabled = false;
+});
+
+/* 설정 */
+$('openSet').addEventListener('click', () => { $('key').value = memKey; $('set').showModal(); });
+$('closeSet').addEventListener('click', () => $('set').close());
+$('showKey').addEventListener('change', e => $('key').type = e.target.checked ? 'text' : 'password');
+$('saveKey').addEventListener('click', () => { memKey = $('key').value.trim(); store.set('tm.key', memKey); $('set').close(); setStatus(memKey ? '인증키 저장 완료. 찾기를 눌러보세요.' : '인증키를 지웠어요.'); });
+$('clearCache').addEventListener('click', () => { store.clear('tm.terms'); SVC.exp.ok = SVC.sub.ok = null; setStatus('터미널 목록을 비웠어요. 다음 검색 때 새로 받아와요.'); $('set').close(); });
+$('copyLog').addEventListener('click', async () => { try{ await navigator.clipboard.writeText(logLines.join('\n')); $('copyLog').textContent = '복사했어요'; }catch(e){ $('copyLog').textContent = '복사가 안 돼요. 길게 눌러 선택해주세요'; } });
+
+/* 예시 화면 (가짜 데이터) */
+$('demoBtn').addEventListener('click', () => {
+  $('set').close();
+  const d = ymd(); const mk = (h,m,dur) => { const a = h*60+m, b = a+dur; return [d+String(h).padStart(2,'0')+String(m).padStart(2,'0'), d+String(Math.floor(b/60)%24).padStart(2,'0')+String(b%60).padStart(2,'0')]; };
+  const sample = [
+    ['sub','서부정류장','진주',7,10,110,'일반',12000],['exp','동대구','진주',7,40,100,'우등',15000],['sub','북부정류장','진주개양',8,30,125,'일반',12500],
+    ['exp','서대구','진주',9,0,95,'일반',11000],['sub','서부정류장','진주',9,50,110,'일반',12000],['exp','동대구','진주',11,20,100,'프리미엄',19000],
+    ['sub','서부정류장','진주',13,0,110,'일반',12000],['exp','서대구','진주',15,30,95,'우등',14000],['sub','북부정류장','진주',17,40,125,'일반',12500],['exp','동대구','진주',19,10,100,'우등',15000]
+  ].map(([type,from,to,h,m,dur,grade,fare]) => { const [dep,arr] = mk(h,m,dur); return { type, from, to, dep, arr, grade, fare }; });
+  state = { buses: sample, kind: 'all', off: new Set() };
+  $('demoNote').style.display = 'block';
+  setStatus('<b>대구</b> 터미널 4곳 → <b>진주</b> · 버스 <b>10대</b> (예시)');
+  $('hidePast').checked = false; render();
+});
+
+const last = store.get('tm.last'); if (last){ $('from').value = last.from; $('to').value = last.to; }
+if (!memKey) setStatus('처음이시면 <b>설정</b>에서 인증키를 넣거나, 예시 화면부터 봐도 돼요.');
+}
+</script>
+</body>
