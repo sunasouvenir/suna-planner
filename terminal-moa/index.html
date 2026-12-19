@@ -127,7 +127,7 @@ dialog input[type=password],dialog input[type=text]{width:100%;height:48px;borde
   <h2 id="bkRoute"></h2>
   <div class="big" id="bkTime"></div>
   <p id="bkMeta"></p>
-  <p>예매 사이트가 열려요. 출발·도착 터미널과 시간은 거기서 한 번 더 골라주세요.</p>
+  <p>고속버스는 그날 시간표 화면으로 바로 열어봐요. 시외버스는 예매 사이트 첫 화면이 열려서, 터미널과 시간을 거기서 한 번 더 골라야 해요.</p>
   <div class="links" id="bkLinks"></div>
   <div class="drow"><button id="closeBook" type="button">닫기</button></div>
 </dialog>
@@ -252,7 +252,7 @@ async function search(from, to){
       calls++;
       try{
         const items = await callAll(type, SVC[type].sched, { depTerminalId: d.id, arrTerminalId: a.id, depPlandTime: ymd() });
-        items.forEach(it => buses.push({ type, dep: it.depPlandTime, arr: it.arrPlandTime, from: it.depPlaceNm || d.nm, to: it.arrPlaceNm || a.nm, grade: it.gradeNm || '', fare: it.charge }));
+        items.forEach(it => buses.push({ type, depId: d.id, arrId: a.id, dep: it.depPlandTime, arr: it.arrPlandTime, from: it.depPlaceNm || d.nm, to: it.arrPlaceNm || a.nm, grade: it.gradeNm || '', fare: it.charge }));
       }catch(e){
         if (!/NODATA|데이터|no data/i.test(e.message)){ fails++; log(`[${SVC[type].label}] ${d.nm}→${a.nm}: ${e.message}`); }
       }
@@ -303,11 +303,24 @@ const SITES = {
   exp: [['고속버스 예매 (코버스)','https://www.kobus.co.kr/main.do']],
   sub: [['시외버스 예매 (티머니)','https://txbus.t-money.co.kr/'],['시외버스 예매 (버스타고)','https://www.bustago.or.kr/']]
 };
+/* 코버스 시간표 검색 화면으로 바로 보내기 (코버스 사이트가 바뀌면 안 될 수 있음) */
+function kobusGo(b){
+  const f = document.createElement('form');
+  f.method = 'POST'; f.action = 'https://www.kobus.co.kr/mrs/alcnSrch.do';
+  const day = String(b.dep).slice(0,8);
+  const fields = { deprCd: b.depId.replace('NAEK',''), arvlCd: b.arrId.replace('NAEK',''), deprNm: b.from, arvlNm: b.to,
+    pathDvs: 'sngl', pathStep: '1', pathStepRtn: '1', deprDtm: day, deprDtmAll: day, busClsCd: '0', rtrpChc: '1', timeLinkMin: '00', timeLinkMax: '23' };
+  for (const [k,v] of Object.entries(fields)){ const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v; f.appendChild(i); }
+  document.body.appendChild(f); f.submit();
+}
 function openBook(b){
   $('bkRoute').textContent = b.from + ' → ' + b.to;
   $('bkTime').textContent = t2(b.dep) + ' 출발';
   $('bkMeta').textContent = [SVC[b.type].label + '버스', b.grade, b.fare ? Number(b.fare).toLocaleString('ko-KR') + '원' : ''].filter(Boolean).join(' · ');
-  $('bkLinks').innerHTML = SITES[b.type].map(([l,u],i) => `<a href="${u}" rel="noopener" class="${i?'alt':''}">${l}<span>↗</span></a>`).join('');
+  const direct = b.type === 'exp' && /^NAEK\d+$/.test(b.depId || '') && /^NAEK\d+$/.test(b.arrId || '');
+  $('bkLinks').innerHTML = (direct ? `<a href="#" id="kobusDirect">코버스에서 이 날 시간표 바로 열기<span>↗</span></a>` : '')
+    + SITES[b.type].map(([l,u],i) => `<a href="${u}" rel="noopener" class="${(i||direct)?'alt':''}">${direct?'코버스 첫 화면':l}<span>↗</span></a>`).join('');
+  if (direct) $('kobusDirect').onclick = e => { e.preventDefault(); kobusGo(b); };
   $('book').showModal();
 }
 $('list').addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) openBook(state.rows[+li.dataset.i]); });
