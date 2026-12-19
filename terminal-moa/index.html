@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>터미널 모아</title>
 <meta name="theme-color" content="#0e4f5c">
+<meta http-equiv="Cache-Control" content="no-cache">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
@@ -306,7 +307,7 @@ function openBook(b){
   $('bkRoute').textContent = b.from + ' → ' + b.to;
   $('bkTime').textContent = t2(b.dep) + ' 출발';
   $('bkMeta').textContent = [SVC[b.type].label + '버스', b.grade, b.fare ? Number(b.fare).toLocaleString('ko-KR') + '원' : ''].filter(Boolean).join(' · ');
-  $('bkLinks').innerHTML = SITES[b.type].map(([l,u],i) => `<a href="${u}" target="_blank" rel="noopener" class="${i?'alt':''}">${l}<span>↗</span></a>`).join('');
+  $('bkLinks').innerHTML = SITES[b.type].map(([l,u],i) => `<a href="${u}" rel="noopener" class="${i?'alt':''}">${l}<span>↗</span></a>`).join('');
   $('book').showModal();
 }
 $('list').addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) openBook(state.rows[+li.dataset.i]); });
