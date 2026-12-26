@@ -1,0 +1,144 @@
+// 예약 계산과 게시 단계 처리. 외부 서비스는 deps로 받아 테스트할 수 있게 한다.
+
+export type Card = { title: string; body: string };
+export type Blog = { title: string; body: string; tags: string[] };
+export type Post = {
+  id: string; kind: "photo" | "card"; topic: string; note: string; photos: string[];
+  scheduled_at: string; status: string; resume_status: string | null; caption: string;
+  cards: Card[]; images: string[]; blog: Blog | null;
+  ig_container: string | null; attempts: number; lease_until: string;
+};
+export type Settings = {
+  brand_name: string; brand_info: string; tone: string; keywords: string;
+  post_days: number[]; post_time: string; auto_topic: boolean; paused: boolean;
+  anthropic_key: string | null; ig_token: string | null; ig_user_id: string | null;
+};
+export type Draft = { topic: string; caption: string; hashtags: string[]; cards: Card[]; blog: Blog };
+
+export type Deps = {
+  now: () => number;
+  sleep: (ms: number) => Promise<void>;
+  write: (post: Post, settings: Settings) => Promise<Draft>;
+  renderCard: (post: Post, index: number, settings: Settings) => Promise<string>;
+  publicUrl: (path: string) => string;
+  save: (patch: Record<string, unknown>) => Promise<void>;
+  ig: {
+    createItem: (url: string, caption: string | null) => Promise<string>;
+    createCarousel: (children: string[], caption: string) => Promise<string>;
+    status: (container: string) => Promise<string>;
+    publish: (container: string) => Promise<string>;
+    permalink: (media: string) => Promise<string | null>;
+  };
+};
+
+/** 다시 시도해도 소용없어 사용자가 고쳐야 하는 오류 */
+export class NeedsUser extends Error {}
+
+const KST = 9 * 3600_000;
+const DAY = 24 * 3600_000;
+export const MAX_ATTEMPTS = 4;
+const TOO_LATE = 12 * 3600_000;
+
+/** 정해 둔 요일·시간 중 비어 있는 가장 가까운 시각 */
+export function nextSlot(now: number, days: number[], time: string, taken: number[]): number | null {
+  const [h, m] = time.split(":").map(Number);
+  const midnight = Math.floor((now + KST) / DAY) * DAY; // 한국 자정을 UTC처럼 표현한 값
+  for (let i = 0; i < 366; i++) {
+    const day = midnight + i * DAY;
+    if (!days.includes(new Date(day).getUTCDay())) continue;
+    const slot = day + (h * 60 + m) * 60_000 - KST;
+    if (slot < now + 10 * 60_000) continue;
+    if (taken.some((t) => Math.abs(t - slot) < 60_000)) continue;
+    return slot;
+  }
+  return null;
+}
+
+/** 본문과 해시태그를 합치고 인스타그램 한도(2,200자, 해시태그 5개)에 맞춘다 */
+export function buildCaption(text: string, hashtags: string[]): string {
+  const tags = [...new Set(hashtags.map((t) => t.replace(/[#\s]/g, "")).filter(Boolean))]
+    .slice(0, 5).map((t) => "#" + t).join(" ");
+  const body = Array.from(text.trim()).slice(0, 2200 - Array.from(tags).length - 2).join("");
+  return tags ? `${body}\n\n${tags}` : body;
+}
+
+/** 글 한 건을 한 단계 진행한다. 결과는 deps.save로만 저장한다. */
+export async function advance(post: Post, settings: Settings, d: Deps): Promise<void> {
+  try {
+    if (post.status === "new") return await write(post, settings, d);
+    if (post.status === "rendering") return await render(post, settings, d);
+    if (post.status === "ready" || post.status === "publishing") return await publish(post, d);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    const attempts = post.attempts + 1;
+    if (e instanceof NeedsUser || attempts >= MAX_ATTEMPTS) {
+      await d.save({ status: "failed", resume_status: post.status, error: message, attempts });
+    } else {
+      const wait = 60_000 * 2 ** (attempts - 1);
+      await d.save({ status: post.status, error: message, attempts,
+        next_try_at: new Date(d.now() + wait).toISOString() });
+    }
+  }
+}
+
+async function write(post: Post, settings: Settings, d: Deps) {
+  const draft = await d.write(post, settings);
+  if (post.kind === "card" && !draft.cards.length) throw new Error("카드뉴스 내용이 비어 있어요.");
+  if (!draft.caption.trim()) throw new Error("인스타 글이 비어 있어요.");
+  await d.save({
+    topic: post.topic || draft.topic,
+    caption: buildCaption(draft.caption, draft.hashtags),
+    cards: post.kind === "card" ? draft.cards.slice(0, 8) : [],
+    images: post.kind === "photo" ? post.photos : [],
+    blog: draft.blog,
+    status: post.kind === "card" ? "rendering" : "ready",
+    attempts: 0, error: null,
+  });
+}
+
+async function render(post: Post, settings: Settings, d: Deps) {
+  // 서버의 CPU 제한 때문에 한 번에 한 장만 그린다.
+  const images = [...post.images, await d.renderCard(post, post.images.length, settings)];
+  await d.save({ images, status: images.length >= post.cards.length ? "ready" : "rendering", attempts: 0, error: null });
+}
+
+async function publish(post: Post, d: Deps) {
+  if (!post.ig_container && d.now() - Date.parse(post.scheduled_at) > TOO_LATE) {
+    throw new NeedsUser("예약 시간이 12시간 넘게 지나서 올리지 않았어요. 시간을 다시 정해 주세요.");
+  }
+  if (!post.images.length) throw new NeedsUser("올릴 이미지가 없어요.");
+
+  let container = post.ig_container;
+  if (!container) {
+    const urls = post.images.map(d.publicUrl);
+    if (urls.length === 1) {
+      container = await d.ig.createItem(urls[0], post.caption);
+    } else {
+      const children = [];
+      for (const url of urls) children.push(await d.ig.createItem(url, null));
+      container = await d.ig.createCarousel(children, post.caption);
+    }
+    // 게시 전에 번호를 먼저 저장한다. 중간에 끊겨도 아래에서 이미 올라갔는지 확인할 수 있다.
+    await d.save({ status: "publishing", ig_container: container, keep_lease: true });
+    post.status = "publishing";
+  }
+
+  let state = await d.ig.status(container);
+  for (let i = 0; i < 6 && state === "IN_PROGRESS"; i++) {
+    await d.sleep(5000);
+    state = await d.ig.status(container);
+  }
+  if (state === "PUBLISHED") {
+    return await d.save({ status: "published", published_at: new Date(d.now()).toISOString(), error: null });
+  }
+  if (state === "ERROR" || state === "EXPIRED") {
+    await d.save({ ig_container: null, keep_lease: true });
+    throw new Error("인스타그램이 이미지를 처리하지 못했어요.");
+  }
+  if (state !== "FINISHED") throw new Error("인스타그램이 아직 이미지를 처리하고 있어요.");
+
+  const media = await d.ig.publish(container);
+  const permalink = await d.ig.permalink(media).catch(() => null);
+  await d.save({ status: "published", ig_media_id: media, permalink,
+    published_at: new Date(d.now()).toISOString(), error: null, attempts: 0 });
+}
