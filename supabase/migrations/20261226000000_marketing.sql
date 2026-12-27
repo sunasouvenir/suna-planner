@@ -1,6 +1,6 @@
 -- 마케팅 자동화. 다른 앱과 같은 프로젝트에 있어도 섞이지 않도록 mk_ 접두사를 쓴다.
 create extension if not exists pg_cron;
-create extension if not exists pg_net;
+create extension if not exists pg_net with schema extensions;
 
 create table public.mk_settings (
   id int primary key default 1 check (id = 1),

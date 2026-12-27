@@ -34,6 +34,7 @@
 
    ```sql
    select cron.schedule('marketing-tick', '* * * * *', $$
+     with old as (delete from cron.job_run_details where end_time < now() - interval '7 days')
      select net.http_post(
        url := 'https://<프로젝트>.supabase.co/functions/v1/marketing',
        headers := jsonb_build_object('Content-Type', 'application/json',
@@ -42,7 +43,7 @@
    $$);
    ```
 
-5. `marketing/index.html`의 `__MARKETING_API_URL__`을 함수 주소로 바꿉니다.
+5. `marketing/index.html`의 `API` 값을 함수 주소로 맞춥니다.
 6. 화면의 설정에서 공방 정보, Claude API 키, 인스타그램 토큰을 넣습니다.
 
 ## 테스트
