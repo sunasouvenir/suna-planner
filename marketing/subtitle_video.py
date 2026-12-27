@@ -56,7 +56,7 @@ def frame_rate(src):
     return rate if b and 23 <= a / b <= 60 else "30"
 
 
-def make(src, rows, dst, fx=0.5, fy=0.5, start=0.0, length=60.0, mute=False, y=0.42):
+def make(src, rows, dst, fx=0.5, fy=0.5, start=0.0, length=60.0, mute=False, y=0.12):
     """rows는 [[시작 초, 끝 초, "자막"], …]. 줄은 \\n으로 나눈다. y는 자막 중심의 높이(0이 맨 위, 1이 맨 아래)."""
     with tempfile.TemporaryDirectory() as d:
         rate = frame_rate(src)
@@ -84,7 +84,7 @@ if __name__ == "__main__":
     a.add_argument("out")
     a.add_argument("--fx", type=float, default=0.5, help="자를 때 가로 중심 0~1")
     a.add_argument("--fy", type=float, default=0.5, help="자를 때 세로 중심 0~1")
-    a.add_argument("--y", type=float, default=0.42, help="자막 중심의 높이 0~1")
+    a.add_argument("--y", type=float, default=0.12, help="자막 중심의 높이 0~1")
     a.add_argument("--start", type=float, default=0)
     a.add_argument("--length", type=float, default=60)
     a.add_argument("--mute", action="store_true")
