@@ -86,6 +86,7 @@ async function tick() {
     ig: {
       createItem: async (u, c) => await connected().createItem(u, c),
       createVideo: async (u) => await connected().createVideo(u),
+      createReel: async (u, cover, c) => await connected().createReel(u, cover, c),
       createCarousel: async (ids, c) => await connected().createCarousel(ids, c),
       status: async (id) => await connected().status(id),
       publish: async (id) => await connected().publish(id),
@@ -273,6 +274,8 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
     const kind = ["photo", "week", "story"].includes(b.kind) ? b.kind : "card";
     const videos: string[] = ["photo", "story"].includes(kind) && Array.isArray(b.videos) ? b.videos.map(String) : [];
     if (videos.some((v) => !/^[0-9a-f-]{36}\.mp4$/.test(v)) || (kind === "story" && videos.length !== 1)) throw new NeedsUser("영상을 먼저 올려 주세요.");
+    const reel = kind === "photo" && b.reel === true;
+    if (reel && (photos.length !== 1 || videos.length !== 1)) throw new NeedsUser("릴스에는 표지 한 장과 영상 하나를 넣어 주세요.");
     if (kind === "photo" && photos.length + videos.length > 10) throw new NeedsUser("한 글에는 열 장까지 넣을 수 있어요.");
     for (const p of [...(kind === "photo" ? photos : []), ...videos]) {
       if ((await files.info(p)).error) throw new NeedsUser("아직 올라오지 않은 파일이 있어요.");
@@ -285,15 +288,14 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
     const slot = b.scheduled_at ? null : nextSlot(Date.now(), s.post_days, s.post_time, await scheduledTimes());
     if (!b.scheduled_at && !slot) throw new NeedsUser("빈 예약 자리가 없어요.");
     const row = must(await db.from("mk_posts").insert({
-      kind, brief, videos, ...(caption && { caption, images: photos, status: "ready" }), style: kind === "story" ? "magazine" : STYLES.includes(b.style) ? b.style : "wall", topic: text(b.topic, 200) || (brief ? `${weekName(brief)} 수업 안내` : ""), note: text(b.note, 2000), photos: kind === "photo" ? photos : [],
+      kind, brief, videos, reel, ...(caption && { caption, images: photos, status: "ready" }), style: kind === "story" ? "magazine" : STYLES.includes(b.style) ? b.style : "wall", topic: text(b.topic, 200) || (brief ? `${weekName(brief)} 수업 안내` : ""), note: text(b.note, 2000), photos: kind === "photo" ? photos : [],
       scheduled_at: slot ? new Date(slot).toISOString() : when(b.scheduled_at),
     }).select("id").single()) as Any;
     return { id: row.id };
   },
-  /** 준비된 글 하나를 지금 올린다. 업로드를 멈춰 둔 상태는 그대로이고 다른 글은 올라가지 않는다. */
+  /** 준비된 글 하나를 지금, 또는 scheduled_at에 올린다. 업로드를 멈춰 둔 상태는 그대로이고 다른 글은 올라가지 않는다. */
   async publishOne(b) {
-    const now = new Date().toISOString();
-    await editPost(b.id, { solo: true, scheduled_at: now, next_try_at: now }, ["ready"]);
+    await editPost(b.id, { solo: true, scheduled_at: when(b.scheduled_at ?? new Date().toISOString()), next_try_at: new Date().toISOString() }, ["ready"]);
   },
   /** 클로드가 할 일을 하나씩 준다. 설명이 없는 사진이 먼저이고, 그다음 아직 쓰지 않은 글이다. */
   async toWrite() {

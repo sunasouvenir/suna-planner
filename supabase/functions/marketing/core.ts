@@ -8,6 +8,7 @@ export type Post = {
   scheduled_at: string; status: string; resume_status: string | null; caption: string;
   slides: Slide[]; images: string[]; blog: Blog | null;
   videos: string[]; // 이미지 뒤에 차례로 붙이는 영상
+  reel: boolean; // 영상 하나를 릴스로 올린다. 이미지는 표지로 쓴다
   ig_children: string[]; ig_container: string | null; attempts: number; lease_until: string;
 };
 export type Settings = {
@@ -26,6 +27,7 @@ export type Deps = {
   ig: {
     createItem: (url: string, caption: string | null) => Promise<string>;
     createVideo: (url: string) => Promise<string>;
+    createReel: (url: string, cover: string, caption: string) => Promise<string>;
     createCarousel: (children: string[], caption: string) => Promise<string>;
     status: (container: string) => Promise<string>;
     publish: (container: string) => Promise<string>;
@@ -112,7 +114,9 @@ async function publish(post: Post, d: Deps) {
   let container = post.ig_container;
   if (!container) {
     const urls = post.images.map(d.publicUrl);
-    if (urls.length === 1 && !post.videos.length) {
+    if (post.reel) {
+      container = await d.ig.createReel(d.publicUrl(post.videos[0]), urls[0], post.caption);
+    } else if (urls.length === 1 && !post.videos.length) {
       container = await d.ig.createItem(urls[0], post.caption);
     } else {
       let children = post.ig_children;
@@ -141,9 +145,9 @@ async function publish(post: Post, d: Deps) {
   }
   if (state === "ERROR" || state === "EXPIRED") {
     await d.save({ ig_container: null, ig_children: [], keep_lease: true });
-    throw new Error("인스타그램이 이미지를 처리하지 못했어요.");
+    throw new Error("인스타그램이 파일을 처리하지 못했어요.");
   }
-  if (state !== "FINISHED") throw new Error("인스타그램이 아직 이미지를 처리하고 있어요.");
+  if (state !== "FINISHED") throw new Error("인스타그램이 아직 파일을 처리하고 있어요.");
 
   const media = await d.ig.publish(container);
   const permalink = await d.ig.permalink(media).catch(() => null);

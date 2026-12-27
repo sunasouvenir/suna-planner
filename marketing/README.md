@@ -59,7 +59,8 @@ select status_code, content from net._http_response where id = <요청 번호>;
 
 1. 파일마다 `{"action":"fileTicket","type":"jpg"}`(영상은 `"mp4"`)를 부르고, 받은 `url`에 파일을 PUT 합니다. `content-type`은 `image/jpeg`나 `video/mp4`이고 파일 하나는 50MB까지입니다.
 2. `{"action":"createPost","kind":"photo","photos":["….jpg"],"videos":["….mp4"],"caption":"해시태그까지 넣은 완성된 글"}`을 부르면 글의 `id`가 나옵니다. `caption`을 넣으면 클로드가 쓸 차례를 건너뛰고 바로 준비 상태가 됩니다.
-3. 예약 시간을 기다리지 않고 그 글만 올리려면 `{"action":"publishOne","id"}`를 부릅니다. 전체 업로드를 멈춰 두어도 이 글은 올라가고, 다른 글은 멈춘 그대로입니다. 되돌릴 수 없으므로 올려도 된다는 답을 받은 글에만 씁니다.
+   세로 영상 하나를 릴스로 올리려면 `"reel":true`를 더합니다. `photos`에는 표지 한 장, `videos`에는 영상 하나만 넣습니다.
+3. 예약 시간을 기다리지 않고 그 글만 올리려면 `{"action":"publishOne","id"}`를 부릅니다. `"scheduled_at":"2026-12-28T09:30:00+09:00"`처럼 시각을 넣으면 그때 올립니다. 전체 업로드를 멈춰 두어도 이 글은 올라가고, 다른 글은 멈춘 그대로입니다. 되돌릴 수 없으므로 올려도 된다는 답을 받은 글에만 씁니다.
 4. `select status, permalink, error from mk_posts where id = …`로 결과를 봅니다. 영상 처리에 몇 분 걸릴 수 있고, 그동안은 1분 작업이 이어서 기다립니다. `publishOne`을 다시 부르지 않습니다.
 
 지난 수업의 날짜로 주간 수업 글을 만들면 표지가 "수업에서 만든 작품"으로 바뀝니다.

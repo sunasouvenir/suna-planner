@@ -34,7 +34,7 @@ function setup(over = {}, ig = {}) {
     save: async (patch) => { Object.assign(post, patch); },
     renderSlide: async (_, i) => `${i}.jpg`,
     ig: Object.fromEntries(Object.entries({
-      createItem: async () => "item", createVideo: async () => "clip", createCarousel: async () => "box", status: async () => "FINISHED",
+      createItem: async () => "item", createVideo: async () => "clip", createReel: async () => "reel", createCarousel: async () => "box", status: async () => "FINISHED",
       publish: async () => "media", permalink: async () => "https://insta/p", ...ig,
     }).map(([k, f]) => [k, async (...a) => { calls.push(k); return f(...a); }])),
   };
@@ -293,4 +293,15 @@ test("영상 여러 개: 처리가 길어지면 다시 올리지 않고 이어�
   const y = setup({ images: ["1.jpg"], videos: ["a.mp4"], ig_children: ["item", "old"] }, { status: async () => "EXPIRED" });
   await y.step();
   assert.deepEqual(y.post.ig_children, []);
+});
+
+test("릴스는 표지와 함께 한 번에 만들고 처리를 기다린다", async () => {
+  let args, n = 0;
+  const x = setup({ kind: "photo", reel: true, images: ["1.jpg"], videos: ["a.mp4"] }, {
+    createReel: async (...a) => { args = a; return "reel"; }, status: async () => ++n > 9 ? "FINISHED" : "IN_PROGRESS" });
+  await x.step();
+  assert.deepEqual([x.post.status, x.post.ig_container, args], ["publishing", "reel", ["https://x/a.mp4", "https://x/1.jpg", "글"]]);
+  await x.step();
+  assert.equal(x.post.status, "published");
+  assert.equal(x.calls.filter((c) => c === "createReel").length, 1);
 });
