@@ -6,10 +6,11 @@ import subprocess
 import tempfile
 
 W, H = 1080, 1350
+# 글자마다가 아니라 줄마다 각진 흰 상자를 깐다(BorderStyle 3). 상자 여백은 Outline 값이다.
 FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 STYLE = ("[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1350\nWrapStyle: 0\n\n[V4+ Styles]\n"
          "Format: Name,Fontname,Fontsize,PrimaryColour,OutlineColour,BackColour,Bold,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding\n"
-         "Style: s,Suna Title,80,&H00FFFFFF,&H38000000,&H00000000,0,1,4,0,2,80,80,110,1\n\n[Events]\nFormat: Start,End,Style,Text\n")
+         "Style: s,Pretendard SemiBold,50,&H001A1A1A,&H00FFFFFF,&H00FFFFFF,0,3,11,0,2,80,80,150,1\n\n[Events]\nFormat: Start,End,Style,Text\n")
 
 
 def clock(t):
