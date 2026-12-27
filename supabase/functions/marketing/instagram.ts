@@ -28,6 +28,10 @@ export function instagram(token: string, userId: string, f = fetch) {
       const extra: Record<string, string> = caption === null ? { is_carousel_item: "true" } : { caption };
       return (await call(`${V}/${userId}/media`, { image_url, ...extra, access_token }, "POST", f)).id as string;
     },
+    /** 여러 장 글에 넣는 영상 */
+    async createVideo(video_url: string) {
+      return (await call(`${V}/${userId}/media`, { media_type: "VIDEO", video_url, is_carousel_item: "true", access_token }, "POST", f)).id as string;
+    },
     async createCarousel(children: string[], caption: string) {
       return (await call(`${V}/${userId}/media`,
         { media_type: "CAROUSEL", children: children.join(","), caption, access_token }, "POST", f)).id as string;

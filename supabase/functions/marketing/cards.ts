@@ -2,12 +2,13 @@
 // 전시 벽(wall): 이어지는 벽에 작품을 걸고, 표지 그림이 둘째 장으로 넘어간다.
 // 넘길 때 그림이 위아래로 움직이지 않도록 모든 작품의 밑선을 BOTTOM에 맞춘다.
 // 잡지(magazine): 사진 한 장을 꽉 채우고 제목을 아래에 놓는다.
+// 노트(note): 밝은 회색 종이에 글을 크게 쓰고, 그림은 액자 없이 아래쪽에 바닥까지 채운다.
 // 제목은 굵게(영문 Archivo Wide, 한글 Suna Title), 나머지는 얇게(Pretendard Light).
 import { halfSize, type Slide, type Style } from "./slides.ts";
 
 export type Photo = { w: number; h: number; fx: number; fy: number };
 export type Picture = { href: string; w: number; h: number };
-export type Kit = { brand: string; photos: Map<string, Photo>; picture: (path: string, half: boolean) => Picture; bearWhite: string };
+export type Kit = { brand: string; photos: Map<string, Photo>; picture: (path: string, half: boolean) => Picture; bearWhite: string; bearInk: string };
 
 const W = 1080, H = 1350, WHITE = "#fff";
 const EN = "Archivo Wide", BOLD = "Suna Title", LIGHT = "Pretendard";
@@ -274,8 +275,28 @@ function magazineCard(slides: Slide[], i: number, kit: Kit) {
   return (main ? photo(main, kit, 0, 0, W, H) + shade(y) : rect(0, 0, W, H, GREEN.wall)) + out;
 }
 
+// ---------- 노트 ----------
+const PAPER = "#DDE0DC", INK = "#15181A", BLEED = 660; // 그림이 시작하는 높이
+
+function noteCard(slides: Slide[], i: number, kit: Kit) {
+  const s = slides[i], path = kit.photos.has(s.photos[0]) ? s.photos[0] : "", ink = { fill: INK }, room = R - L;
+  const { t, font } = heading(s.head), size = Math.min(58, Math.floor(room / width(t, 1, font)));
+  let out = rect(0, 0, W, H, PAPER) + line(t, L - 3, 126, size, { font, ...ink, ls: -1 }) + rect(0, 156, W, 2, INK, 0.55) +
+    line(clean(s.left), L, 206, 28, ink) + line(clean(kit.brand), R, 206, 28, { font: BOLD, ...ink, anchor: "end" });
+  const body = s.type === "cover" ? "" : s.body, zb = 36, lh = 56;
+  const max = s.type === "cover" ? 104 : path ? 66 : 84, limit = (path ? BLEED : 1180) - 290;
+  let title: string[] = [], text: string[] = [], z = max;
+  for (; z >= 44; z -= 4) { // 그림 위에 다 들어가는 가장 큰 크기
+    title = balance(s.title, z, room, BOLD); text = clean(body) ? balance(body, zb, room) : [];
+    if (title.length <= 3 && longestWord(s.title, z, BOLD) <= room && title.length * z * 1.3 + (text.length ? 24 + text.length * lh : 0) <= limit) break;
+  }
+  const y = 300 + z * 0.86, below = y + (title.length - 1) * z * 1.3 + 28 + 56;
+  if (path) out += photo(path, kit, 0, BLEED, W, H - BLEED);
+  return out + lines(title, L, y, z, z * 1.3, { font: BOLD, ...ink, ls: -1 }) + lines(text, L, below, zb, lh, ink) + (s.type === "end" ? bear(kit.bearInk, 838, H - 60, 340) : "");
+}
+
 export function slideSvg(slides: Slide[], i: number, style: Style, kit: Kit): string {
-  const body = style === "magazine" ? magazineCard(slides, i, kit) : wallCard(slides, i, kit, GREEN);
+  const body = style === "magazine" ? magazineCard(slides, i, kit) : style === "note" ? noteCard(slides, i, kit) : wallCard(slides, i, kit, GREEN);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${body}</svg>`;
 }
 
@@ -283,7 +304,7 @@ export function slideSvg(slides: Slide[], i: number, style: Style, kit: Kit): st
 export function slideFiles(slides: Slide[], i: number, style: Style, photos: Map<string, Photo>): string[] {
   const files = new Set<string>();
   slideSvg(slides, i, style, {
-    brand: "", bearWhite: "", photos,
+    brand: "", bearWhite: "", bearInk: "", photos,
     picture: (path, half) => { files.add(half ? halfSize(path) : path); const p = photos.get(path)!; return { href: "", w: half ? p.w : p.w * 2, h: half ? p.h : p.h * 2 }; },
   });
   return [...files];

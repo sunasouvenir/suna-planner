@@ -5,7 +5,7 @@ import { Buffer } from "node:buffer";
 
 const CDN = "https://cdn.jsdelivr.net/npm";
 const ASSETS = Deno.env.get("MARKETING_ASSETS") ?? "https://sunasouvenir.github.io/suna-planner/marketing/assets";
-type Loaded = { fontBuffers: Uint8Array[]; bearWhite: string };
+type Loaded = { fontBuffers: Uint8Array[]; bearWhite: string; bearInk: string };
 let ready: Promise<Loaded> | null = null;
 
 // Edge Function의 CPU 제한(2초)은 요청마다가 아니라 켜져 있는 동안의 합계다.
@@ -23,16 +23,16 @@ async function get(url: string, tries = 3): Promise<Uint8Array> {
 export const dataUri = (b: Uint8Array, type = "jpeg") => `data:image/${type};base64,${Buffer.from(b).toString("base64")}`;
 
 async function load(): Promise<Loaded> {
-  const [wasm, white, ...fontBuffers] = await Promise.all([
+  const [wasm, white, ink, ...fontBuffers] = await Promise.all([
     `${CDN}/@resvg/resvg-wasm@2.6.2/index_bg.wasm`,
-    `${ASSETS}/bear-white.png`,
+    `${ASSETS}/bear-white.png`, `${ASSETS}/bear-ink.png`,
     `${CDN}/pretendard@1.3.9/dist/public/static/alternative/Pretendard-Light.ttf`,
     `${ASSETS}/SunaTitle-Bold.otf`, `${ASSETS}/ArchivoWide-ExtraBold.ttf`,
   ].map((url) => get(url)));
   const start = performance.now();
   await initWasm(wasm);
   spent += performance.now() - start;
-  return { fontBuffers, bearWhite: dataUri(white, "png") };
+  return { fontBuffers, bearWhite: dataUri(white, "png"), bearInk: dataUri(ink, "png") };
 }
 export const assets = () => ready ??= load().catch((e) => { ready = null; throw e; });
 

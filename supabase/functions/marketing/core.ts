@@ -4,9 +4,10 @@ import type { Brief, Slide, Style } from "./slides.ts";
 
 export type Blog = { title: string; body: string; tags: string[] };
 export type Post = {
-  id: string; kind: "photo" | "card" | "week"; topic: string; note: string; photos: string[]; brief: Brief | null; style: Style;
+  id: string; kind: "photo" | "card" | "week" | "story"; topic: string; note: string; photos: string[]; brief: Brief | null; style: Style;
   scheduled_at: string; status: string; resume_status: string | null; caption: string;
   slides: Slide[]; images: string[]; blog: Blog | null;
+  video: string | null; // 마지막 장에 붙이는 영상
   ig_container: string | null; attempts: number; lease_until: string;
 };
 export type Settings = {
@@ -24,6 +25,7 @@ export type Deps = {
   save: (patch: Record<string, unknown>) => Promise<void>;
   ig: {
     createItem: (url: string, caption: string | null) => Promise<string>;
+    createVideo: (url: string) => Promise<string>;
     createCarousel: (children: string[], caption: string) => Promise<string>;
     status: (container: string) => Promise<string>;
     publish: (container: string) => Promise<string>;
@@ -95,11 +97,19 @@ async function publish(post: Post, d: Deps) {
   let container = post.ig_container;
   if (!container) {
     const urls = post.images.map(d.publicUrl);
-    if (urls.length === 1) {
+    if (urls.length === 1 && !post.video) {
       container = await d.ig.createItem(urls[0], post.caption);
     } else {
       const children = [];
       for (const url of urls) children.push(await d.ig.createItem(url, null));
+      if (post.video) {
+        // 영상은 처리가 끝나야 묶을 수 있다
+        const video = await d.ig.createVideo(d.publicUrl(post.video));
+        let state = await d.ig.status(video);
+        for (let i = 0; i < 20 && state === "IN_PROGRESS"; i++) { await d.sleep(5000); state = await d.ig.status(video); }
+        if (state !== "FINISHED") throw new Error("인스타그램이 영상을 처리하지 못했어요.");
+        children.push(video);
+      }
       container = await d.ig.createCarousel(children, post.caption);
     }
     // 게시 전에 번호를 먼저 저장한다. 중간에 끊겨도 아래에서 이미 올라갔는지 확인할 수 있다.

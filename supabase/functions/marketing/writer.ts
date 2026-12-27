@@ -1,7 +1,7 @@
 // 글은 클로드가 이 서버 밖에서 쓴다(서버는 돈이 드는 AI를 부르지 않는다).
 // 여기서는 클로드에게 줄 안내를 만들고, 써 온 글을 확인해 카드로 바꾼다.
 import { type Blog, type Draft, NeedsUser, type Post, type Settings } from "./core.ts";
-import { infoSlides, type LibraryPhoto, type Tip, weekSlides } from "./slides.ts";
+import { infoSlides, type LibraryPhoto, storySlides, type Tip, weekSlides } from "./slides.ts";
 
 const str = { type: "string" }, int = { type: "integer" };
 const arr = (items: unknown) => ({ type: "array", items });
@@ -11,11 +11,13 @@ const obj = (properties: Record<string, unknown>) =>
 const COMMON = { topic: str, caption: str, hashtags: arr(str), blog: obj({ title: str, body: str, tags: arr(str) }) };
 const SCHEMA = {
   photo: obj(COMMON),
-  card: obj({ ...COMMON, title: str, title_en: str, tips: arr(obj({ title: str, title_en: str, body: str, photo: int })), cover_photo: int }),
+  card: obj({ ...COMMON, title: str, title_en: str, tips: arr(obj({ title: str, title_en: str, body: str, photo: int })), cover_photo: int, source: str }),
+  story: obj({ ...COMMON, title: str, title_en: str, cover_photo: int }),
   week: obj({ ...COMMON, cover_photo: int, class_photos: arr(int) }),
 };
 type Common = { topic: string; caption: string; hashtags: string[]; blog: Blog };
-type CardDraft = Common & { title: string; title_en: string; tips: Tip[]; cover_photo: number };
+type CardDraft = Common & { title: string; title_en: string; tips: Tip[]; cover_photo: number; source: string };
+type StoryDraft = Common & { title: string; title_en: string; cover_photo: number };
 type WeekDraft = Common & { cover_photo: number; class_photos: number[] };
 
 const SYSTEM = `당신은 작은 공방의 인스타그램과 네이버 블로그 글을 쓰는 한국어 마케팅 작가입니다.
@@ -67,7 +69,12 @@ const FORMAT = {
 - title: 표지 제목 14자 이내. 몇 가지인지는 따로 표시되므로 쓰지 않습니다.
 - title_en: 표지 맨 위에 크게 들어가는 영어 제목. 22자 이내의 자연스럽고 쉬운 영어로, 각 낱말의 첫 글자를 대문자로 씁니다. 예: Caring for Your Bouquet
 - tips: 3개 또는 5개. 한 장에 하나씩 들어갑니다. title은 16자 이내로 그것만 읽어도 뜻이 통하게, title_en은 같은 뜻의 짧은 영어 18자 이내(예: Keep It Dry), body는 두 문장 60자 이내.
-- tips의 photo와 cover_photo: ${PHOTO_RULE} 내용과 어긋나지만 않으면 공방 분위기를 보여 주는 사진도 괜찮습니다. 표지는 위쪽이 단순한 사진이 좋습니다.`,
+- tips의 photo와 cover_photo: ${PHOTO_RULE} 내용과 어긋나지만 않으면 공방 분위기를 보여 주는 사진도 괜찮습니다. 표지는 위쪽이 단순한 사진이 좋습니다.
+- source: 참고한 책이나 논문, 기관 자료의 이름. 카드 마지막 장에 들어갑니다. 없으면 빈 글자.`,
+  story: `특별수업 글입니다. 잡지 표지 한 장 뒤에 그날 수업을 자막으로 적은 영상이 붙습니다.
+- caption: 메모에 적힌 그날의 수업과 아이들 이야기로 씁니다. 메모에 없는 아이들의 말이나 행동은 지어내지 않고, 아이 이름은 쓰지 않습니다.
+- title: 표지 제목 14자 이내. title_en: 영어 제목 22자 이내.
+- cover_photo: 이 수업의 사진 번호. 꼭 고릅니다.`,
   week: `주간 수업 안내입니다. 카드의 수업 이름, 날짜, 시간과 가격은 입력한 그대로 들어가므로 따로 쓰지 않습니다.
 - caption과 blog에는 제공된 수업과 날짜, 안내 내용을 정확히 옮깁니다. 올리는 날이 바뀔 수 있으니 "이번 주", "다음 주", "내일" 대신 날짜로 적습니다. 수업 이름만으로 알 수 없는 내용을 지어내지 않습니다.
 - 수업 날짜가 모두 게시일보다 앞서면 그 수업에서 만든 작품을 보여 주는 글로 씁니다. 신청할 수 있는 수업처럼 쓰지 않습니다.
@@ -94,6 +101,13 @@ function short(text: string, max: number, name: string) {
   if (!n || n > max) throw new NeedsUser(`${name}: ${max}자 이내로 적어야 해요. (지금 ${n}자)`);
 }
 
+/** 교육 미술 지식을 전하는 회색 노트에만 더하는 안내 */
+const NOTE = `교육 미술 지식을 알리는 글입니다. 부모가 읽고 아이의 그림이나 만들기를 더 잘 이해하게 돕습니다.
+- 주제를 정한 뒤 웹에서 대학, 논문, 미술관, 공공기관 자료를 찾아 직접 읽고, 두 곳 이상에서 확인한 내용만 씁니다. 찾은 자료 이름을 source에 적습니다.
+- 나이는 대략의 기준이라고 밝히고, 아이의 수준이나 심리를 진단하지 않습니다.
+- tips는 3개, body는 두세 문장 110자까지 쓸 수 있습니다.
+- 사진은 내용과 정확히 맞는 것만 고릅니다. 없으면 0을 적습니다.`;
+
 const day = (t: string | number, dateStyle: "full" | "long" = "full") =>
   new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", dateStyle }).format(new Date(t));
 
@@ -108,7 +122,7 @@ export function writingJob(post: Post, s: Settings, recent: string[], shelf: She
     `말투: ${s.tone}`,
     `알리고 싶은 핵심어: ${s.keywords || "(없음)"}`,
     `게시일: ${day(post.scheduled_at)}`,
-    post.kind === "photo" ? `형식: 사진 ${post.photos.length}장` : post.kind === "card" ? "형식: 카드뉴스 (블로그 이미지는 표지와 항목마다 한 장씩)" : `형식: 주간 수업 안내 (블로그 이미지는 ${(post.brief?.days.length ?? 0) + 1}장)`,
+    post.kind === "photo" ? `형식: 사진 ${post.photos.length}장` : post.kind === "card" ? "형식: 카드뉴스 (블로그 이미지는 표지와 항목마다 한 장씩)" : post.kind === "story" ? "형식: 특별수업 (블로그 이미지는 표지 한 장)" : `형식: 주간 수업 안내 (블로그 이미지는 ${(post.brief?.days.length ?? 0) + 1}장)`,
     `주제: ${post.topic || (post.kind === "week" ? "이번 주 수업 안내" : "(직접 정하기. 공방 정보에 맞고 최근 주제와 겹치지 않게)")}`,
     `메모: ${post.note || "(없음)"}`,
     ...(post.kind === "week" ? [`수업:\n${classes.map((l, i) => `${i + 1}. ${l}`).join("\n")}`, `안내 내용:\n${post.brief!.info.filter(Boolean).join("\n\n") || "(없음)"}`, `다음 달 수업:\n${post.brief!.next?.classes.map((c) => `- ${c.name} (${c.note})`).join("\n") || "(없음)"}`] : []),
@@ -116,7 +130,7 @@ export function writingJob(post: Post, s: Settings, recent: string[], shelf: She
     `최근 주제: ${recent.join(" / ") || "(없음)"}`,
   ].join("\n");
 
-  return { instructions: [SYSTEM, FORMAT[post.kind]].filter(Boolean).join("\n\n"), input: text, schema: SCHEMA[post.kind] };
+  return { instructions: [SYSTEM, FORMAT[post.kind], post.style === "note" && NOTE].filter(Boolean).join("\n\n"), input: text, schema: SCHEMA[post.kind] };
 }
 
 export function readDraft(post: Post, s: Settings, draft: unknown, shelf: LibraryPhoto[]): Draft {
@@ -126,10 +140,16 @@ export function readDraft(post: Post, s: Settings, draft: unknown, shelf: Librar
   const common = { topic: d.topic, caption: d.caption, hashtags: d.hashtags, blog: d.blog };
   if (post.kind === "photo") return { ...common, slides: [] };
   if (post.kind === "week") return { ...common, slides: weekSlides(post.brief!, d as WeekDraft, shelf, post.style, s, post.scheduled_at) };
+  if (post.kind === "story") {
+    const story = d as StoryDraft;
+    short(story.title, 18, "draft.title"); short(story.title_en, 26, "draft.title_en");
+    if (!shelf[story.cover_photo - 1]) throw new NeedsUser("draft.cover_photo: 표지에 쓸 사진을 골라야 해요.");
+    return { ...common, slides: storySlides(story, shelf, post.brief?.days[0]?.date ?? "") };
+  }
   const card = d as CardDraft;
   if (card.tips.length < 2 || card.tips.length > 7) throw new NeedsUser("draft.tips: 3개 또는 5개를 적어야 해요.");
   short(card.title, 18, "draft.title"); short(card.title_en, 26, "draft.title_en");
-  card.tips.forEach((t, i) => { short(t.title, 20, `draft.tips[${i}].title`); short(t.title_en, 24, `draft.tips[${i}].title_en`); short(t.body, 80, `draft.tips[${i}].body`); });
+  card.tips.forEach((t, i) => { short(t.title, 20, `draft.tips[${i}].title`); short(t.title_en, 24, `draft.tips[${i}].title_en`); short(t.body, post.style === "note" ? 130 : 80, `draft.tips[${i}].body`); });
   return { ...common, slides: infoSlides(card, shelf, post.style, s) };
 }
 

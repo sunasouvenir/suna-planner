@@ -1,6 +1,6 @@
 // 카드 한 벌을 어떤 장으로 나눌지 정한다. 그리는 일은 cards.ts가 한다.
 
-export const STYLES = ["wall", "magazine"] as const;
+export const STYLES = ["wall", "magazine", "note"] as const;
 export type Style = typeof STYLES[number];
 export type Slide = {
   type: "cover" | "day" | "tip" | "end";
@@ -35,24 +35,29 @@ function picker(library: LibraryPhoto[]) {
   return { take, any };
 }
 
-function ending(e: Ending, style: Style, photo: string): Slide {
+function ending(e: Ending, style: Style, photo: string, source = ""): Slide {
+  if (style === "note") return slide({ type: "end", head: "See You Next Time", left: source ? "References" : e.end_en, title: "다음 이야기에서\n또 만나요", body: source || e.end_text, photos: [""] });
   return slide({ type: "end", head: "See You in Class", left: e.end_en, title: "이 자리는\n비워 두었어요", body: e.end_text,
     photos: style === "magazine" ? [photo] : [] });
 }
 
 /** 정보 카드: 표지 → 한 가지씩 → 마지막 장 */
-export function infoSlides(d: { title: string; title_en: string; tips: Tip[]; cover_photo: number }, library: LibraryPhoto[], style: Style, end: Ending): Slide[] {
-  const pick = picker(library), n = d.tips.length;
+export function infoSlides(d: { title: string; title_en: string; tips: Tip[]; cover_photo: number; source?: string }, library: LibraryPhoto[], style: Style, end: Ending): Slide[] {
+  const pick = picker(library), n = d.tips.length, word = style === "note" ? "Note" : "Tip";
   const picked = pick.take(d.cover_photo);
   const chosen = d.tips.map((t) => pick.take(t.photo));
-  const cover = picked || pick.any();
+  const cover = picked || (style === "note" ? "" : pick.any()); // 노트는 내용과 맞는 그림만 쓴다
   // 전시 벽에서는 표지 그림이 첫 항목까지 이어지므로 그 자리에 다른 사진을 두지 않는다
-  const shared = style !== "magazine" && !!cover;
+  const shared = style === "wall" && !!cover;
   return [
-    slide({ type: "cover", head: d.title_en, left: `${n} Tips`, title: d.title, photos: [cover] }),
-    ...d.tips.map((t, i) => slide({ type: "tip", head: t.title_en, left: `Tip ${i + 1} of ${n}`, title: t.title, body: t.body, photos: shared && i === 0 ? [] : [chosen[i]] })),
-    ending(end, style, pick.any() || cover),
+    slide({ type: "cover", head: d.title_en, left: `${n} ${word}s`, title: d.title, photos: [cover] }),
+    ...d.tips.map((t, i) => slide({ type: "tip", head: t.title_en, left: `${word} ${i + 1} of ${n}`, title: t.title, body: t.body, photos: shared && i === 0 ? [] : [chosen[i]] })),
+    ending(end, style, style === "note" ? "" : pick.any() || cover, d.source),
   ];
+}
+/** 특별수업: 잡지 표지 한 장. 뒤에 자막 영상이 붙는다 */
+export function storySlides(d: { title: string; title_en: string; cover_photo: number }, library: LibraryPhoto[], date: string): Slide[] {
+  return [slide({ type: "cover", head: d.title_en, left: date && longDate(new Date(Date.parse(date))), right: "Special Class", title: d.title, photos: [picker(library).take(d.cover_photo)] })];
 }
 
 const DAY = 24 * 3600_000, KST = 9 * 3600_000;
