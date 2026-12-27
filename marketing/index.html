@@ -141,7 +141,7 @@ dialog::backdrop{background:rgb(0 0 0/.6)}
           <label><input type="radio" name="time" value="pick"><span>직접 정하기</span></label>
         </fieldset>
         <label id="atBox" hidden>날짜와 시간<input type="datetime-local" name="at"></label>
-        <button class="btn main">글 쓰고 예약하기</button>
+        <button class="btn main">예약하기</button>
       </form>
       <div id="postList"></div>
     </section>
@@ -149,8 +149,8 @@ dialog::backdrop{background:rgb(0 0 0/.6)}
     <section id="library" hidden>
       <form id="addWork">
         <h2>작품 사진</h2>
-        <p class="help" style="margin:-8px 0 12px">카드를 만들 때 AI가 여기서 어울리는 사진을 골라 써요.</p>
-        <label>사진 넣기<input type="file" accept="image/*" multiple style="display:block;margin-top:8px;max-width:100%"><small>얼굴이 보이는 사진은 자동으로 쓰지 않아요. AI가 놓칠 수 있으니 넣은 뒤 확인해 주세요.</small></label>
+        <p class="help" style="margin:-8px 0 12px">카드를 만들 때 클로드가 여기서 어울리는 사진을 골라 써요.</p>
+        <label>사진 넣기<input type="file" accept="image/*" multiple style="display:block;margin-top:8px;max-width:100%"><small>얼굴이 보이는 사진은 자동으로 쓰지 않아요. 클로드가 놓칠 수 있으니 넣은 뒤 확인해 주세요.</small></label>
         <p class="state" hidden></p>
       </form>
       <div class="grid" id="works"></div>
@@ -167,13 +167,13 @@ dialog::backdrop{background:rgb(0 0 0/.6)}
         <h2>올리는 일정</h2>
         <fieldset class="pick" id="days"><legend>요일</legend></fieldset>
         <label>시간<input type="time" name="post_time" required></label>
-        <label class="check"><input type="checkbox" name="auto_topic"><span>예약이 비면 AI가 주제를 정해 채우기<small>하루 전까지 예약이 없으면 카드뉴스를 만들어 올려요.</small></span></label>
+        <label class="check"><input type="checkbox" name="auto_topic"><span>예약이 비면 클로드가 주제를 정해 채우기<small>글을 쓸 때 앞으로 7일의 빈 자리도 카드뉴스로 채워요.</small></span></label>
         <button class="btn main">일정 저장</button>
       </form>
       <form id="brand">
         <h2>공방 정보</h2>
         <label>공방 이름<input name="brand_name" maxlength="100" required></label>
-        <label>소개<textarea name="brand_info" rows="6" maxlength="4000" placeholder="위치, 수업 종류, 가격, 신청 방법, 영업시간"></textarea><small>AI는 여기 적힌 사실만 글에 써요. 자세할수록 글이 좋아져요.</small></label>
+        <label>소개<textarea name="brand_info" rows="6" maxlength="4000" placeholder="위치, 수업 종류, 가격, 신청 방법, 영업시간"></textarea><small>클로드는 여기 적힌 사실만 글에 써요. 자세할수록 글이 좋아져요.</small></label>
         <label>말투<input name="tone" maxlength="100"></label>
         <label>핵심어<input name="keywords" maxlength="500" placeholder="예: 다사 공방, 대실 원데이클래스"></label>
         <label>카드 마지막 장 문구<textarea name="end_text" rows="2" maxlength="60"></textarea></label>
@@ -192,12 +192,6 @@ dialog::backdrop{background:rgb(0 0 0/.6)}
           <li>계정 옆 ‘토큰 만들기(Generate token)’를 눌러 로그인하고, 나온 토큰을 복사해 위 칸에 붙여넣어요. 토큰은 한 번만 보여요.</li></ol></details>
         <div class="row"><button class="btn main">연결하기</button><button type="button" class="btn bad" id="igOff" hidden>연결 끊기</button></div>
       </form>
-      <form id="ai">
-        <h2>글쓰기 AI</h2>
-        <p id="aiState"></p>
-        <label>Claude API 키<input name="anthropic_key" type="password" autocomplete="off" required><small><a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Claude 콘솔</a>에서 만들어요. 글을 쓸 때마다 사용료가 나와요.</small></label>
-        <button class="btn main">키 저장</button>
-      </form>
       <button class="btn" id="logout">이 기기에서 나가기</button>
     </section>
   </main>
@@ -211,7 +205,7 @@ const API = "https://wuzsstjgbkocffogmjqa.supabase.co/functions/v1/marketing";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
-const STATUS = { new: "글 쓰는 중", rendering: "카드 그리는 중", ready: "예약됨", publishing: "올리는 중", published: "올렸어요", failed: "멈췄어요" };
+const STATUS = { new: "클로드가 쓸 차례를 기다려요", rendering: "카드 그리는 중", ready: "예약됨", publishing: "올리는 중", published: "올렸어요", failed: "멈췄어요" };
 let key = localStorage.getItem("mk.key") || "", data = null, tab = "posts", photos = [], timer = 0;
 
 function el(tag, props = {}, ...kids) {
@@ -259,7 +253,7 @@ async function load(first) {
 }
 function schedulePoll() {
   clearTimeout(timer);
-  const active = data.posts.some((p) => ["new", "rendering", "publishing"].includes(p.status) || p.busy) || data.library.some((p) => p.status === "new");
+  const active = data.posts.some((p) => ["rendering", "publishing"].includes(p.status) || p.busy);
   timer = setTimeout(async () => {
     // 고치는 중이거나 화면이 가려져 있으면 새로 그리지 않는다
     if (document.hidden || $("[data-editing]") || $("#dialog").open) return schedulePoll();
@@ -274,14 +268,14 @@ function render() {
   $("#pause").textContent = s.paused ? "업로드 다시 시작" : "업로드 멈추기";
   const notes = [];
   if (s.paused) notes.push("자동 업로드를 멈춰 두었어요.");
-  if (!s.has_ai) notes.push("설정에서 Claude API 키를 넣어야 글을 쓸 수 있어요.");
+  const waiting = [["글", data.posts], ["사진", data.library]].map(([name, list]) => [name, list.filter((p) => p.status === "new").length]).filter(([, n]) => n);
+  if (waiting.length) notes.push(`클로드가 볼 차례를 기다려요: ${waiting.map(([name, n]) => `${name} ${n}개`).join(", ")}. 클로드에게 "글 써줘"라고 말하면 바로 써요.`);
   if (!data.library.length) notes.push("사진 탭에 작품 사진을 넣으면 카드에 써요.");
   if (!s.has_ig) notes.push("설정에서 인스타그램을 연결해야 글이 올라가요.");
   if (s.ig_error) notes.push(s.ig_error);
   $("#notice").hidden = !notes.length; $("#notice").textContent = notes.join(" ");
   $("#igState").textContent = s.has_ig ? `@${s.ig_username} 계정에 연결되어 있어요.` : "아직 연결하지 않았어요.";
   $("#igOff").hidden = !s.has_ig;
-  $("#aiState").textContent = s.has_ai ? "키가 저장되어 있어요. 바꿀 때만 새로 넣으세요." : "아직 키가 없어요.";
 
   const open = new Set($$("details[open][data-id]").map((d) => d.dataset.id));
   const upcoming = data.posts.filter((p) => p.status !== "published").sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
@@ -294,7 +288,7 @@ function render() {
   $$("details[data-id]").forEach((d) => (d.open = open.has(d.dataset.id)));
   $("#works").replaceChildren(...(data.library.length ? data.library.map((p) => el("button", { type: "button", onclick: () => photoDialog(p) },
     el("img", { src: p.thumb, alt: p.label || "이름 없는 사진", loading: "lazy" }),
-    el("span", {}, p.status === "new" ? (s.has_ai ? "살펴보는 중" : "API 키가 필요해요") : (p.auto ? "" : "자동 사용 안 함 · ") + (p.label || "설명 없음")))) : [el("p", { className: "state", style: "grid-column:1/-1" }, "아직 작품 사진이 없어요.")]));
+    el("span", {}, p.status === "new" ? "클로드가 볼 차례" : (p.auto ? "" : "자동 사용 안 함 · ") + (p.label || "설명 없음")))) : [el("p", { className: "state", style: "grid-column:1/-1" }, "아직 작품 사진이 없어요.")]));
 }
 
 function openDialog(...kids) {
@@ -321,7 +315,7 @@ function photoDialog(p) {
   const close = (ok) => ok && $("#dialog").close();
   openDialog(box,
     el("p", { className: "help", style: "margin:0 0 12px" }, "사진을 눌러 꼭 보여야 하는 곳을 정하세요. 잘려도 그 부분이 남아요."),
-    el("label", {}, "설명", label), el("label", { className: "check" }, auto, el("span", {}, "AI가 골라 써도 돼요")),
+    el("label", {}, "설명", label), el("label", { className: "check" }, auto, el("span", {}, "클로드가 골라 써도 돼요")),
     el("div", { className: "row" },
       button("저장", (e) => run(e.target, () => api("updateLibrary", { id: p.id, label: label.value.trim(), auto: auto.checked, fx, fy }), "저장했어요.").then(close), "main"),
       button("삭제", (e) => confirm("이 사진을 보관함에서 삭제할까요?") && run(e.target, () => api("deleteLibrary", { id: p.id }), "삭제했어요.").then(close), "bad"),
@@ -338,7 +332,7 @@ const button = (label, onclick, cls = "") => el("button", { type: "button", clas
 
 function postView(p) {
   const box = el("article", { className: "post" },
-    el("div", { className: "head" }, el("h3", {}, p.topic || "주제 정하는 중"), el("span", { className: "when" }, fmt(p.published_at || p.scheduled_at))),
+    el("div", { className: "head" }, el("h3", {}, p.topic || "주제는 클로드가 정해요"), el("span", { className: "when" }, fmt(p.published_at || p.scheduled_at))),
     el("p", { className: "state" + (p.status === "failed" ? " err" : "") }, STATUS[p.status] + (p.error ? `: ${p.error}` : "")),
     thumbs(p));
   if (p.caption) box.append(el("details", { "data-id": p.id + "c" }, el("summary", {}, "인스타 글 보기"), el("p", { className: "text" }, p.caption)));
@@ -346,7 +340,7 @@ function postView(p) {
   if (p.permalink) row.append(el("a", { className: "btn", href: p.permalink, target: "_blank", rel: "noopener" }, "인스타에서 보기"));
   if (!p.busy && p.status === "ready") row.append(
     button("고치기", () => { box.replaceWith(editView(p)); }),
-    button("다시 쓰기", (e) => confirm("글을 처음부터 새로 쓸까요? 지금 글은 사라져요.") && run(e.target, () => api("rewritePost", { id: p.id }))),
+    button("다시 쓰기", (e) => confirm("글을 처음부터 새로 쓸까요? 지금 글은 사라지고, 클로드가 다시 쓸 때까지 기다려요.") && run(e.target, () => api("rewritePost", { id: p.id }))),
     button("지금 올리기", (e) => confirm("인스타그램에 지금 올릴까요?") && run(e.target, () => api("updatePost", { id: p.id, scheduled_at: new Date().toISOString() }), "곧 올라가요.")));
   if (!p.busy && p.status === "failed") row.append(button("다시 시도", (e) => {
     if (Date.parse(p.scheduled_at) < Date.now() && !confirm("예약 시간이 지난 글이라 준비되는 대로 바로 올라가요. 계속할까요?")) return;
@@ -533,7 +527,6 @@ $("#schedule").onsubmit = (e) => {
 $("#brand").onsubmit = (e) => { e.preventDefault(); run($("button", e.target), () => api("saveSettings", Object.fromEntries(new FormData(e.target))), "저장했어요."); };
 $("#ig").onsubmit = (e) => { e.preventDefault(); const f = e.target; run($("button.main", f), () => api("connectInstagram", { token: f.elements.token.value }), "연결했어요.").then((ok) => ok && f.reset()); };
 $("#igOff").onclick = (e) => confirm("인스타그램 연결을 끊을까요? 예약한 글이 올라가지 않아요.") && run(e.target, () => api("disconnectInstagram"));
-$("#ai").onsubmit = (e) => { e.preventDefault(); const f = e.target; run($("button", f), () => api("saveSettings", { anthropic_key: f.elements.anthropic_key.value }), "저장했어요.").then((ok) => ok && f.reset()); };
 $("#logout").onclick = () => { localStorage.removeItem("mk.key"); location.reload(); };
 
 key ? load(true).catch((e) => { toast(e.message); if (!data) showLogin(); }) : showLogin();

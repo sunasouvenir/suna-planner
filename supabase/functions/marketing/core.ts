@@ -12,14 +12,13 @@ export type Post = {
 export type Settings = {
   brand_name: string; brand_info: string; tone: string; keywords: string; end_text: string; end_en: string;
   post_days: number[]; post_time: string; auto_topic: boolean; paused: boolean;
-  anthropic_key: string | null; ig_token: string | null; ig_user_id: string | null;
+  ig_token: string | null; ig_user_id: string | null;
 };
 export type Draft = { topic: string; caption: string; hashtags: string[]; slides: Slide[]; blog: Blog };
 
 export type Deps = {
   now: () => number;
   sleep: (ms: number) => Promise<void>;
-  write: (post: Post, settings: Settings) => Promise<Draft>;
   renderSlide: (post: Post, index: number, settings: Settings) => Promise<string>;
   publicUrl: (path: string) => string;
   save: (patch: Record<string, unknown>) => Promise<void>;
@@ -66,7 +65,6 @@ export function buildCaption(text: string, hashtags: string[]): string {
 /** 글 한 건을 한 단계 진행한다. 결과는 deps.save로만 저장한다. */
 export async function advance(post: Post, settings: Settings, d: Deps): Promise<void> {
   try {
-    if (post.status === "new") return await write(post, settings, d);
     if (post.status === "rendering") return await render(post, settings, d);
     if (post.status === "ready" || post.status === "publishing") return await publish(post, d);
   } catch (e) {
@@ -80,21 +78,6 @@ export async function advance(post: Post, settings: Settings, d: Deps): Promise<
         next_try_at: new Date(d.now() + wait).toISOString() });
     }
   }
-}
-
-async function write(post: Post, settings: Settings, d: Deps) {
-  const draft = await d.write(post, settings);
-  if (post.kind !== "photo" && !draft.slides.length) throw new Error("카드뉴스 내용이 비어 있어요.");
-  if (!draft.caption.trim()) throw new Error("인스타 글이 비어 있어요.");
-  await d.save({
-    topic: post.topic || draft.topic,
-    caption: buildCaption(draft.caption, draft.hashtags),
-    slides: draft.slides,
-    images: post.kind === "photo" ? post.photos : [],
-    blog: draft.blog,
-    status: post.kind === "photo" ? "ready" : "rendering",
-    attempts: 0, error: null,
-  });
 }
 
 async function render(post: Post, settings: Settings, d: Deps) {

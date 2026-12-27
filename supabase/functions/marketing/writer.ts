@@ -1,9 +1,8 @@
-// Claude로 인스타 글, 카드 문구, 네이버 블로그 원고를 쓰고, 보관함 사진을 살펴본다.
-import Anthropic from "npm:@anthropic-ai/sdk@1.25.0";
+// 글은 클로드가 이 서버 밖에서 쓴다(서버는 돈이 드는 AI를 부르지 않는다).
+// 여기서는 클로드에게 줄 안내를 만들고, 써 온 글을 확인해 카드로 바꾼다.
 import { type Blog, type Draft, NeedsUser, type Post, type Settings } from "./core.ts";
 import { infoSlides, type LibraryPhoto, type Tip, weekSlides } from "./slides.ts";
 
-const MODEL = "claude-opus-5-6";
 const str = { type: "string" }, int = { type: "integer" };
 const arr = (items: unknown) => ({ type: "array", items });
 const obj = (properties: Record<string, unknown>) =>
@@ -41,7 +40,7 @@ blog (네이버 블로그)
 
 const PHOTO_RULE = `사진 번호는 아래 사진 보관함의 번호입니다. 한 번호는 한 번만 쓰고, 맞는 사진이 없으면 0을 적습니다. 최근에 쓴 사진보다 다른 사진을 먼저 고릅니다.`;
 const FORMAT = {
-  photo: "",
+  photo: "사진 글입니다. post.photos의 사진을 모두 열어 직접 본 뒤, 보이는 것에 맞게 씁니다.",
   card: `카드뉴스 문구 (여백이 넓은 디자인이라 짧을수록 좋습니다. 이모지는 쓰지 않습니다)
 - title: 표지 제목 14자 이내. 몇 가지인지는 따로 표시되므로 쓰지 않습니다.
 - title_en: 표지 맨 위에 크게 들어가는 영어 제목. 22자 이내의 자연스럽고 쉬운 영어로, 각 낱말의 첫 글자를 대문자로 씁니다. 예: Caring for Your Bouquet
@@ -53,39 +52,23 @@ const FORMAT = {
 - cover_photo: 표지에 쓸 사진 번호. 위쪽이 단순한 사진이 좋습니다.`,
 };
 
-function client(s: Settings, timeout: number) {
-  if (!s.anthropic_key) throw new NeedsUser("설정에서 Claude API 키를 먼저 넣어 주세요.");
-  // 재시도는 단계 처리에서 맡으므로 SDK 재시도는 끈다(서버 실행 시간 150초 제한).
-  return new Anthropic({ apiKey: s.anthropic_key, timeout, maxRetries: 0 });
-}
+// deno-lint-ignore no-explicit-any
+type Any = any;
 
-async function ask<T>(c: Anthropic, schema: Record<string, unknown>, system: string, images: string[], text: string, max_tokens: number): Promise<T> {
-  try {
-    const res = await c.beta.messages.create({
-      model: MODEL,
-      max_tokens,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      system,
-      output_config: { effort: "low", format: { type: "json_schema", schema } },
-      messages: [{
-        role: "user",
-        content: [
-          ...images.map((url) => ({ type: "image" as const, source: { type: "url" as const, url } })),
-          { type: "text" as const, text },
-        ],
-      }],
-    });
-    if (res.stop_reason === "refusal") throw new NeedsUser("이 내용으로는 글을 쓸 수 없었어요. 주제를 바꿔 주세요.");
-    if (res.stop_reason !== "end_turn") throw new Error("글이 끝까지 작성되지 않았어요.");
-    return JSON.parse(res.content.map((b) => (b.type === "text" ? b.text : "")).join("")) as T;
-  } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) throw new NeedsUser("Claude API 키가 맞지 않아요. 설정에서 확인해 주세요.");
-    if (e instanceof Anthropic.BadRequestError) throw new NeedsUser(`Claude 요청이 거절됐어요. 잔액과 설정을 확인해 주세요. (${e.message})`);
-    if (e instanceof Anthropic.RateLimitError) throw new Error("Claude 사용량 한도에 걸렸어요. 잠시 뒤 다시 시도해요.");
-    if (e instanceof Anthropic.APIConnectionError) throw new Error("Claude에 연결하지 못했어요.");
-    throw e;
-  }
+/** 써 온 글이 정해 둔 형식과 맞는지 확인한다. 틀린 곳을 알려 주면 클로드가 고쳐서 다시 낸다. */
+function check(schema: Any, v: Any, at = "draft") {
+  const bad = (want: string) => { throw new NeedsUser(`${at}: ${want} 형식이어야 해요.`); };
+  if (schema.type === "object") {
+    if (!v || typeof v !== "object" || Array.isArray(v)) bad("object");
+    for (const k of schema.required) check(schema.properties[k], v[k], `${at}.${k}`);
+  } else if (schema.type === "array") {
+    if (!Array.isArray(v)) bad("array");
+    v.forEach((x: Any, i: number) => check(schema.items, x, `${at}[${i}]`));
+  } else if (schema.type === "integer" ? !Number.isInteger(v) : typeof v !== "string") bad(schema.type);
+}
+function short(text: string, max: number, name: string) {
+  const n = [...text.trim()].length;
+  if (!n || n > max) throw new NeedsUser(`${name}: ${max}자 이내로 적어야 해요. (지금 ${n}자)`);
 }
 
 const day = (t: string | number, dateStyle: "full" | "long" = "full") =>
@@ -93,8 +76,8 @@ const day = (t: string | number, dateStyle: "full" | "long" = "full") =>
 
 export type Shelf = (LibraryPhoto & { recent: boolean })[];
 
-export async function writeDraft(post: Post, s: Settings, recent: string[], photoUrls: string[], shelf: Shelf): Promise<Draft> {
-  const c = client(s, 130_000);
+/** 글 한 건을 쓰는 데 필요한 안내, 내용, 답의 형식 */
+export function writingJob(post: Post, s: Settings, recent: string[], shelf: Shelf) {
   const classes = (post.brief?.days ?? []).flatMap((d) => d.classes.map((name) => `${day(d.date)} - ${name}`));
   const text = [
     `공방 이름: ${s.brand_name}`,
@@ -102,7 +85,7 @@ export async function writeDraft(post: Post, s: Settings, recent: string[], phot
     `말투: ${s.tone}`,
     `알리고 싶은 핵심어: ${s.keywords || "(없음)"}`,
     `게시일: ${day(post.scheduled_at)}`,
-    post.kind === "photo" ? `형식: 사진 ${photoUrls.length}장` : post.kind === "card" ? "형식: 카드뉴스 (블로그 이미지는 표지와 항목마다 한 장씩)" : `형식: 주간 수업 안내 (블로그 이미지는 ${(post.brief?.days.length ?? 0) + 1}장)`,
+    post.kind === "photo" ? `형식: 사진 ${post.photos.length}장` : post.kind === "card" ? "형식: 카드뉴스 (블로그 이미지는 표지와 항목마다 한 장씩)" : `형식: 주간 수업 안내 (블로그 이미지는 ${(post.brief?.days.length ?? 0) + 1}장)`,
     `주제: ${post.topic || (post.kind === "week" ? "이번 주 수업 안내" : "(직접 정하기. 공방 정보에 맞고 최근 주제와 겹치지 않게)")}`,
     `메모: ${post.note || "(없음)"}`,
     ...(post.kind === "week" ? [`수업:\n${classes.map((l, i) => `${i + 1}. ${l}`).join("\n")}`, `안내 내용:\n${post.brief!.info.filter(Boolean).join("\n\n") || "(없음)"}`] : []),
@@ -110,26 +93,24 @@ export async function writeDraft(post: Post, s: Settings, recent: string[], phot
     `최근 주제: ${recent.join(" / ") || "(없음)"}`,
   ].join("\n");
 
-  const system = [SYSTEM, FORMAT[post.kind]].filter(Boolean).join("\n\n");
-  const d = await ask<Common>(c, SCHEMA[post.kind], system, photoUrls, text, 16000);
+  return { instructions: [SYSTEM, FORMAT[post.kind]].filter(Boolean).join("\n\n"), input: text, schema: SCHEMA[post.kind] };
+}
+
+export function readDraft(post: Post, s: Settings, draft: unknown, shelf: LibraryPhoto[]): Draft {
+  check(SCHEMA[post.kind], draft);
+  const d = draft as Common;
+  if (!d.caption.trim()) throw new NeedsUser("draft.caption: 비어 있어요.");
   const common = { topic: d.topic, caption: d.caption, hashtags: d.hashtags, blog: d.blog };
   if (post.kind === "photo") return { ...common, slides: [] };
   if (post.kind === "week") return { ...common, slides: weekSlides(post.brief!, d as WeekDraft, shelf, post.style, s, post.scheduled_at) };
   const card = d as CardDraft;
-  if (card.tips.length < 2) throw new Error("카드 내용이 너무 짧아요.");
-  return { ...common, slides: infoSlides({ ...card, tips: card.tips.slice(0, 7) }, shelf, post.style, s) };
+  if (card.tips.length < 2 || card.tips.length > 7) throw new NeedsUser("draft.tips: 3개 또는 5개를 적어야 해요.");
+  short(card.title, 18, "draft.title"); short(card.title_en, 26, "draft.title_en");
+  card.tips.forEach((t, i) => { short(t.title, 20, `draft.tips[${i}].title`); short(t.title_en, 24, `draft.tips[${i}].title_en`); short(t.body, 80, `draft.tips[${i}].body`); });
+  return { ...common, slides: infoSlides(card, shelf, post.style, s) };
 }
 
-/** (w, h는 url 사진의 크기) 보관함에 넣은 사진이 무엇인지, 잘라도 남아야 할 곳이 어디인지 알아낸다 */
-export async function describePhoto(url: string, w: number, h: number, s: Settings) {
-  const r = await ask<{ label: string; x: number; y: number; people: boolean }>(client(s, 60_000),
-    obj({ label: str, x: int, y: int, people: { type: "boolean" } }),
-    "공방 홍보에 쓸 사진을 정리합니다. 보이는 것만 적고 사람의 신원이나 나이는 추측하지 않습니다.",
-    [url],
-    `이 사진의 크기는 ${w}×${h} 픽셀입니다.
+export const PHOTO_JOB = `공방 홍보에 쓸 사진을 정리합니다. 사진마다 url을 열어 직접 보고 updateLibrary로 저장합니다. 보이는 것만 적고 사람의 신원이나 나이는 추측하지 않습니다.
 - label: 무엇을 찍은 사진인지 30자 이내의 한국어로. 작품이면 재료와 모양을 적습니다.
-- x, y: 세로로 길게 잘라도 꼭 남아야 하는 부분의 중심 좌표를 이 사진의 픽셀로.
-- people: 얼굴을 알아볼 수 있는 사람이 있으면 true. 손이나 뒷모습만 있으면 false.`, 4000);
-  const at = (v: number, full: number) => Math.min(Math.max(v / full, 0), 1);
-  return { label: r.label.slice(0, 80), fx: at(r.x, w), fy: at(r.y, h), auto: !r.people };
-}
+- fx, fy: 세로로 길게 잘라도 꼭 남아야 하는 부분의 중심. 왼쪽 위가 0, 오른쪽 아래가 1입니다.
+- auto: 얼굴을 알아볼 수 있는 사람이 있으면 false. 손이나 뒷모습만 있거나 사람이 없으면 true.`;

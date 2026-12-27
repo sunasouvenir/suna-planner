@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { advance, buildCaption, NeedsUser, nextSlot } from "../supabase/functions/marketing/core.ts";
 import { expires, instagram, whoAmI } from "../supabase/functions/marketing/instagram.ts";
 import { slideFiles, slideSvg, wrap } from "../supabase/functions/marketing/cards.ts";
+import { readDraft, writingJob } from "../supabase/functions/marketing/writer.ts";
 import { dateRange, infoSlides, jpegSize, mergeSlides, relabel, weekLabel, weekSlides } from "../supabase/functions/marketing/slides.ts";
 
 const T = Date.parse("2026-12-28T10:00:00Z"); // 월요일 19:00 KST
@@ -31,7 +32,6 @@ function setup(over = {}, ig = {}) {
   const deps = {
     now: () => T, sleep: async () => {}, publicUrl: (p) => "https://x/" + p,
     save: async (patch) => { Object.assign(post, patch); },
-    write: async () => ({ topic: "주제", caption: "글", hashtags: ["t"], slides: [{}], blog: { title: "", body: "", tags: [] } }),
     renderSlide: async (_, i) => `${i}.jpg`,
     ig: Object.fromEntries(Object.entries({
       createItem: async () => "item", createCarousel: async () => "box", status: async () => "FINISHED",
@@ -41,9 +41,8 @@ function setup(over = {}, ig = {}) {
   return { post, calls, step: () => advance({ ...post }, {}, deps) };
 }
 
-test("글쓰기 → 카드 → 게시까지 이어진다", async () => {
-  const x = setup({ status: "new", images: [], slides: [] });
-  await x.step(); assert.equal(x.post.status, "rendering"); assert.equal(x.post.topic, "주제");
+test("카드 → 게시까지 이어진다", async () => {
+  const x = setup({ status: "rendering", images: [], slides: [{}] });
   await x.step(); assert.equal(x.post.status, "ready"); assert.deepEqual(x.post.images, ["0.jpg"]);
   await x.step(); assert.equal(x.post.status, "published"); assert.equal(x.post.permalink, "https://insta/p");
 });
@@ -205,4 +204,25 @@ test("카드 글자는 줄바꿈되고 특수문자가 안전하다", () => {
     const all = slides.map((_, i) => slideSvg(slides, i, style, kit)).join("");
     assert.ok(!all.includes("<b>") && !all.includes("🌿") && all.includes("끝 3개") && all.includes('font-family="Suna Title"') && !all.includes("NaN"));
   }
+});
+
+test("클로드가 쓴 글은 형식을 확인하고, 틀린 곳을 알려 준다", () => {
+  const settings = { brand_name: "수나공방", brand_info: "", tone: "", keywords: "", end_text: "끝", end_en: "End" };
+  const post = { kind: "card", style: "wall", topic: "", note: "", photos: [], brief: null, scheduled_at: iso(T) };
+  const shelf = ["a.jpg", "b.jpg"].map((path) => ({ path, label: path, w: 10, h: 10, fx: 0.5, fy: 0.5, recent: false }));
+  const tip = (photo) => ({ title: "물기 피하기", title_en: "Keep It Dry", body: "그늘에 둬요.", photo });
+  const draft = { topic: "보관법", caption: "글", hashtags: ["공방"], blog: { title: "제목", body: "본문", tags: [] },
+    title: "오래 두는 법", title_en: "Care Tips", cover_photo: 2, tips: [tip(0), tip(1), tip(99)] };
+  const d = readDraft(post, settings, draft, shelf);
+  assert.equal(d.slides.length, 5);
+  assert.deepEqual(d.slides[0].photos, ["b.jpg"]);
+  assert.ok(writingJob(post, settings, [], shelf).input.includes("[2] b.jpg"));
+  const wrong = (patch, where) => assert.throws(() => readDraft(post, settings, { ...draft, ...patch }, shelf), (e) => e instanceof NeedsUser && e.message.startsWith(where));
+  wrong({ caption: undefined }, "draft.caption");
+  wrong({ caption: " " }, "draft.caption");
+  wrong({ blog: { title: "제목", body: "본문", tags: [1] } }, "draft.blog.tags[0]");
+  wrong({ title: "가".repeat(19) }, "draft.title");
+  wrong({ tips: [tip(0), { ...tip(0), body: "가".repeat(81) }] }, "draft.tips[1].body");
+  wrong({ tips: [tip(0)] }, "draft.tips");
+  wrong({ cover_photo: 1.5 }, "draft.cover_photo");
 });

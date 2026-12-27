@@ -13,8 +13,10 @@ let ready: Promise<Loaded> | null = null;
 let spent = 0;
 export const tired = () => spent > Number(Deno.env.get("MARKETING_CPU_MS") ?? 700);
 
-async function get(url: string) {
+async function get(url: string, tries = 3): Promise<Uint8Array> {
   const r = await fetch(url);
+  // 글꼴 서버가 가끔 이유 없이 거절한다. 바로 다시 받으면 된다.
+  if (!r.ok && tries > 1) { await r.body?.cancel(); return get(url, tries - 1); }
   if (!r.ok) throw new Error(`글꼴을 불러오지 못했어요 (${r.status})`);
   return new Uint8Array(await r.arrayBuffer());
 }
@@ -26,7 +28,7 @@ async function load(): Promise<Loaded> {
     `${ASSETS}/bear-white.png`, `${ASSETS}/bear-ink.png`,
     `${CDN}/pretendard@1.3.9/dist/public/static/alternative/Pretendard-Light.ttf`,
     `${ASSETS}/SunaTitle-Bold.otf`, `${ASSETS}/ArchivoWide-ExtraBold.ttf`,
-  ].map(get));
+  ].map((url) => get(url)));
   const start = performance.now();
   await initWasm(wasm);
   spent += performance.now() - start;

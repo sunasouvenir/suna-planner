@@ -1,10 +1,10 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { advance, NeedsUser, nextSlot, type Post } from "./core.ts";
+import { advance, buildCaption, NeedsUser, nextSlot, type Post } from "./core.ts";
 import { type Photo, type Picture, slideFiles, slideSvg } from "./cards.ts";
 import { expires, instagram, refreshToken, whoAmI } from "./instagram.ts";
 import { assets, dataUri, tired, toJpeg } from "./render.ts";
 import { type Brief, halfSize, jpegSize, mergeSlides, relabel, STYLES } from "./slides.ts";
-import { describePhoto, type Shelf, writeDraft } from "./writer.ts";
+import { PHOTO_JOB, readDraft, type Shelf, writingJob } from "./writer.ts";
 
 const BUCKET = "mk-images";
 const DAY = 24 * 3600_000;
@@ -52,10 +52,6 @@ async function saveImage(bytes: Uint8Array, path = `${crypto.randomUUID()}.jpg`)
 async function tick() {
   const s = await getSettings();
   await keepToken(s).catch((e) => console.error("token", e.message));
-  await autoTopic(s).catch((e) => console.error("topic", e.message));
-  // 사진을 살펴봤으면 실행 시간 제한을 넘기지 않게 글쓰기는 다음 차례로 넘긴다
-  if (await describePending(s)) return;
-
   const [post] = must(await db.rpc("mk_claim")) as Post[];
   if (!post) return;
   const save = async (patch: Any) => {
@@ -75,14 +71,6 @@ async function tick() {
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     publicUrl,
     save,
-    write: async (p, st) => {
-      const recent = must(await db.from("mk_posts").select("topic").neq("id", p.id).neq("topic", "")
-        .order("scheduled_at", { ascending: false }).limit(20)) as Any[];
-      const draft = await writeDraft(p, st, recent.map((r) => r.topic), p.photos.map(publicUrl), await shelf());
-      const used = draft.slides.flatMap((x) => x.photos).filter(Boolean);
-      if (used.length) must(await db.from("mk_photos").update({ used_at: new Date().toISOString() }).in("path", used).select("id"));
-      return draft;
-    },
     renderSlide: async (p, i, st) => {
       const paths = [...new Set(p.slides.flatMap((x) => x.photos).filter(Boolean))];
       const rows = paths.length ? must(await db.from("mk_photos").select("path,w,h,fx,fy").in("path", paths)) as (Photo & { path: string })[] : [];
@@ -105,34 +93,11 @@ async function tick() {
   });
 }
 
-/** AI가 골라 써도 되는 사진. 오래 안 쓴 사진이 앞에 온다. */
+/** 자동으로 써도 되는 사진. 오래 안 쓴 사진이 앞에 온다. */
 async function shelf(): Promise<Shelf> {
   const rows = must(await db.from("mk_photos").select("path,label,w,h,fx,fy,used_at").eq("status", "ready").eq("auto", true)
     .order("used_at", { ascending: true, nullsFirst: true }).order("created_at").limit(60)) as Any[];
   return rows.map((r) => ({ ...r, recent: !!r.used_at && Date.now() - Date.parse(r.used_at) < 21 * DAY }));
-}
-
-/** 보관함에 새로 들어온 사진을 AI가 살펴본다. 한 장이라도 처리했으면 true */
-async function describePending(s: Any) {
-  if (!s.anthropic_key) return false;
-  const now = new Date().toISOString();
-  const rows = must(await db.from("mk_photos").select("id,path,w,h,attempts").eq("status", "new").lt("lease_until", now)
-    .order("created_at").limit(4)) as Any[];
-  await Promise.all(rows.map(async (r) => {
-    const got = must(await db.from("mk_photos").update({ lease_until: new Date(Date.now() + 120_000).toISOString() })
-      .eq("id", r.id).eq("status", "new").lt("lease_until", now).select("id")) as Any[];
-    if (!got.length) return;
-    let patch: Any;
-    try {
-      patch = { ...(await describePhoto(publicUrl(halfSize(r.path)), r.w, r.h, s)), status: "ready" };
-    } catch (e) {
-      console.error("photo", (e as Error).message);
-      // 세 번 실패하면 설명 없이 두고, 사용자가 직접 고를 때만 쓴다
-      patch = r.attempts >= 2 ? { status: "ready", auto: false } : { attempts: r.attempts + 1 };
-    }
-    must(await db.from("mk_photos").update({ ...patch, lease_until: "-infinity" }).eq("id", r.id).eq("status", "new").select("id"));
-  }));
-  return rows.length > 0;
 }
 
 /** 60일짜리 토큰을 일주일마다 새로 받아 로그인이 풀리지 않게 한다 */
@@ -155,17 +120,17 @@ async function scheduledTimes() {
   return rows.map((r) => Date.parse(r.scheduled_at));
 }
 
-/** 하루 안에 비어 있는 예약 자리가 있으면 카드뉴스를 하나 채운다 */
-async function autoTopic(s: Any) {
-  if (!s.auto_topic || s.paused || !s.anthropic_key || !s.ig_token) return;
-  const slot = nextSlot(Date.now(), s.post_days, s.post_time, []);
-  if (!slot || slot - Date.now() > DAY) return;
-  if ((await scheduledTimes()).some((t) => Math.abs(t - slot) < 60_000)) return;
-  // 같은 자리에는 항상 같은 id를 써서 동시에 실행돼도 하나만 만들어진다
-  const h = await sha256(`slot:${slot}`);
-  const id = `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
-  must(await db.from("mk_posts").upsert({ id, kind: "card", scheduled_at: new Date(slot).toISOString() },
-    { onConflict: "id", ignoreDuplicates: true }).select("id"));
+/** 앞으로 7일 안에 비어 있는 예약 자리를 채운다. 주제는 클로드가 정한다. */
+async function fillSlots(s: Any) {
+  if (!s.auto_topic || s.paused || !s.ig_token) return;
+  const now = Date.now(), taken = await scheduledTimes();
+  for (let slot; (slot = nextSlot(now, s.post_days, s.post_time, taken)) && slot < now + 7 * DAY; taken.push(slot)) {
+    // 같은 자리에는 항상 같은 id를 써서 동시에 실행돼도 하나만 만들어진다
+    const h = await sha256(`slot:${slot}`);
+    const id = `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+    must(await db.from("mk_posts").upsert({ id, kind: "card", scheduled_at: new Date(slot).toISOString() },
+      { onConflict: "id", ignoreDuplicates: true }).select("id"));
+  }
 }
 
 // ---------- 화면에서 부르는 기능 ----------
@@ -192,24 +157,25 @@ const weekName = (b: Brief) => {
 };
 
 async function editPost(id: unknown, patch: Any, from = EDITABLE) {
-  const before = must(await db.from("mk_posts").select("images").eq("id", String(id)).maybeSingle()) as Any;
+  const before = must(await db.from("mk_posts").select("images,photos").eq("id", String(id)).maybeSingle()) as Any;
   const rows = must(await db.from("mk_posts").update(patch).eq("id", String(id)).in("status", from)
     .lt("lease_until", new Date().toISOString()).select("id")) as Any[];
   if (!rows.length) throw new NeedsUser("지금 작업 중이거나 이미 올라간 글이에요. 잠시 뒤 다시 해 주세요.");
-  // 카드를 새로 그리면 옛 카드 파일은 지운다. 못 지워도 고친 내용은 이미 저장됐다.
-  if (patch.images && before.images.length) await files.remove(before.images);
+  // 카드를 새로 그리면 옛 카드 파일은 지운다. 직접 올린 사진은 다시 써야 하므로 남긴다.
+  const old = patch.images ? before.images.filter((p: string) => !before.photos.includes(p)) : [];
+  if (old.length) await files.remove(old);
 }
 
 const actions: Record<string, (b: Any) => Promise<unknown>> = {
   async state() {
-    const { anthropic_key, ig_token, ig_user_id: _u, owner_key_hash: _o, cron_secret: _c, ...s } = await getSettings();
+    const { ig_token, ig_user_id: _u, owner_key_hash: _o, cron_secret: _c, ...s } = await getSettings();
     const posts = must(await db.from("mk_posts")
       .select("id,kind,style,topic,note,scheduled_at,status,caption,slides,images,photos,blog,blog_done,permalink,published_at,error,lease_until")
       .order("scheduled_at", { ascending: false }).limit(100)) as Any[];
     const library = must(await db.from("mk_photos").select("id,path,label,fx,fy,auto,status")
       .order("created_at", { ascending: false }).limit(300)) as Any[];
     return {
-      settings: { ...s, has_ai: !!anthropic_key, has_ig: !!ig_token },
+      settings: { ...s, has_ig: !!ig_token },
       library: library.map((p) => ({ ...p, url: publicUrl(p.path), thumb: publicUrl(halfSize(p.path)) })),
       posts: posts.map((p) => ({ ...p, images: (p.images.length ? p.images : p.photos).map(publicUrl), photos: undefined,
         busy: Date.parse(p.lease_until) > Date.now(), lease_until: undefined })),
@@ -231,7 +197,6 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
       if (!days.length) throw new NeedsUser("올릴 요일을 하나 이상 골라 주세요.");
       patch.post_days = days.sort();
     }
-    if (b.anthropic_key) patch.anthropic_key = text(b.anthropic_key, 300).trim();
     if (Object.keys(patch).length) await setSettings(patch);
   },
   async connectInstagram(b) {
@@ -281,6 +246,35 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
       kind, brief, style: STYLES.includes(b.style) ? b.style : "wall", topic: text(b.topic, 200) || (brief ? `${weekName(brief)} 수업 안내` : ""), note: text(b.note, 2000), photos: kind === "photo" ? photos : [],
       scheduled_at: slot ? new Date(slot).toISOString() : when(b.scheduled_at),
     }).select("id"));
+  },
+  /** 클로드가 할 일을 하나씩 준다. 설명이 없는 사진이 먼저이고, 그다음 아직 쓰지 않은 글이다. */
+  async toWrite() {
+    const s = await getSettings();
+    const fresh = must(await db.from("mk_photos").select("id,path").eq("status", "new").order("created_at").limit(20)) as Any[];
+    if (fresh.length) return { photos: fresh.map((p) => ({ id: p.id, url: publicUrl(halfSize(p.path)) })), instructions: PHOTO_JOB };
+    await fillSlots(s);
+    const posts = must(await db.from("mk_posts").select("*").eq("status", "new").order("scheduled_at")) as Post[];
+    if (!posts.length) return { done: true };
+    const [post] = posts, rows = post.kind === "photo" ? [] : await shelf();
+    const recent = must(await db.from("mk_posts").select("topic").neq("id", post.id).neq("topic", "")
+      .order("scheduled_at", { ascending: false }).limit(20)) as Any[];
+    return { post: { id: post.id, kind: post.kind, scheduled_at: post.scheduled_at, photos: post.photos.map(publicUrl) }, waiting: posts.length,
+      ...writingJob(post, s, recent.map((x) => x.topic), rows),
+      shelf: rows.map((x) => x.path), shelf_urls: rows.map((x) => publicUrl(halfSize(x.path))) };
+  },
+  /** 클로드가 쓴 글을 받는다. shelf는 toWrite가 준 목록 그대로여야 사진 번호가 맞는다. */
+  async submitDraft(b) {
+    const post = must(await db.from("mk_posts").select("*").eq("id", String(b.id)).eq("status", "new").maybeSingle()) as Post | null;
+    if (!post) throw new NeedsUser("이미 쓴 글이거나 없는 글이에요.");
+    const paths: string[] = (Array.isArray(b.shelf) ? b.shelf : []).map(String);
+    const rows = paths.length ? must(await db.from("mk_photos").select("path,label,w,h,fx,fy").in("path", paths)) as Any[] : [];
+    const library = paths.map((p) => rows.find((x) => x.path === p));
+    if (library.some((x) => !x)) throw new NeedsUser("사진 보관함이 바뀌었어요. toWrite부터 다시 해 주세요.");
+    const d = readDraft(post, await getSettings(), b.draft, library);
+    await editPost(post.id, { topic: post.topic || text(d.topic, 200), caption: buildCaption(d.caption, d.hashtags), slides: d.slides, blog: d.blog,
+      images: post.kind === "photo" ? post.photos : [], status: post.kind === "photo" ? "ready" : "rendering", attempts: 0, error: null }, ["new"]);
+    const used = d.slides.flatMap((x) => x.photos).filter(Boolean);
+    if (used.length) must(await db.from("mk_photos").update({ used_at: new Date().toISOString() }).in("path", used).select("id"));
   },
   async updatePost(b) {
     const patch: Any = {};
@@ -337,14 +331,16 @@ Deno.serve(async (req) => {
   try {
     const s = await getSettings();
     const cron = req.headers.get("x-cron-secret");
-    if (cron && (await sha256(cron)) === (await sha256(s.cron_secret))) {
+    const inside = !!cron && (await sha256(cron)) === (await sha256(s.cron_secret));
+    const key = req.headers.get("x-owner-key") ?? "";
+    if (!inside && (!s.owner_key_hash || (await sha256(key)) !== s.owner_key_hash)) return reply({ error: "접속 열쇠가 맞지 않아요." }, 401);
+
+    const body = await req.json();
+    // 1분 작업은 action 없이 부른다. 클로드는 데이터베이스에서 같은 비밀 값으로 toWrite와 submitDraft를 부른다.
+    if (inside && !body.action) {
       background(tick());
       return reply({ ok: true });
     }
-    const key = req.headers.get("x-owner-key") ?? "";
-    if (!s.owner_key_hash || (await sha256(key)) !== s.owner_key_hash) return reply({ error: "접속 열쇠가 맞지 않아요." }, 401);
-
-    const body = await req.json();
     if (!Object.hasOwn(actions, body.action)) return reply({ error: "알 수 없는 요청이에요." }, 400);
     const result = await actions[body.action](body);
     // 화면을 보고 있을 때는 1분을 기다리지 않고 바로 다음 단계를 진행한다
