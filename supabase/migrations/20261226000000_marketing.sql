@@ -8,7 +8,8 @@ create table public.mk_settings (
   brand_info text not null default '',
   tone text not null default '다정하고 차분한 존댓말',
   keywords text not null default '',
-  end_text text not null default E'수업 문의는\nDM으로 주세요',
+  end_text text not null default E'수업 신청은\nDM으로 받아요',     -- 카드 마지막 장 문구
+  end_en text not null default 'Book your spot by DM',
   week_info text[] not null default '{}',           -- 주간 안내 표지에 넣는 시간·가격 두 칸
   post_days int[] not null default '{1,3,5}',      -- 0=일 … 6=토 (한국 시간)
   post_time text not null default '19:00' check (post_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
@@ -30,6 +31,7 @@ create table public.mk_posts (
   id uuid primary key default gen_random_uuid(),
   created_at timestamptz not null default now(),
   kind text not null check (kind in ('photo', 'card', 'week')),
+  style text not null default 'wall' check (style in ('wall', 'wall-light', 'magazine')),   -- 카드 디자인
   topic text not null default '',
   note text not null default '',
   photos text[] not null default '{}',
@@ -54,11 +56,10 @@ create table public.mk_posts (
 );
 create index mk_posts_due on public.mk_posts (status, scheduled_at);
 
--- 카드에 쓰는 작품 사진과 종이 배경
+-- 카드에 쓰는 작품 사진
 create table public.mk_photos (
   id uuid primary key default gen_random_uuid(),
   created_at timestamptz not null default now(),
-  kind text not null check (kind in ('work', 'paper')),
   path text not null unique,                          -- 카드 전체 크기. 절반 크기는 이름 끝에 -s가 붙는다
   w int not null,                                     -- 절반 크기 사진의 가로·세로
   h int not null,

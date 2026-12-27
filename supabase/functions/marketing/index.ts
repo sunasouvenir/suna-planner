@@ -1,9 +1,9 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { advance, NeedsUser, nextSlot, type Post } from "./core.ts";
-import { type Picture, slideImages, slideSvg } from "./cards.ts";
+import { type Photo, type Picture, slideFiles, slideSvg } from "./cards.ts";
 import { instagram, refreshToken, whoAmI } from "./instagram.ts";
 import { assets, dataUri, toJpeg } from "./render.ts";
-import { type Brief, halfSize, jpegSize, mergeSlides } from "./slides.ts";
+import { type Brief, halfSize, jpegSize, mergeSlides, relabel, STYLES } from "./slides.ts";
 import { describePhoto, type Shelf, writeDraft } from "./writer.ts";
 
 const BUCKET = "mk-images";
@@ -78,22 +78,21 @@ async function tick() {
       const recent = must(await db.from("mk_posts").select("topic").neq("id", p.id).neq("topic", "")
         .order("scheduled_at", { ascending: false }).limit(20)) as Any[];
       const draft = await writeDraft(p, st, recent.map((r) => r.topic), p.photos.map(publicUrl), await shelf());
-      const used = draft.slides.flatMap((x) => x.photos);
+      const used = draft.slides.flatMap((x) => x.photos).filter(Boolean);
       if (used.length) must(await db.from("mk_photos").update({ used_at: new Date().toISOString() }).in("path", used).select("id"));
       return draft;
     },
     renderSlide: async (p, i, st) => {
-      const slide = p.slides[i], need = slideImages(slide);
-      const rows = need.length ? must(await db.from("mk_photos").select("path,fx,fy").in("path", need.map((n) => n.path))) as Any[] : [];
-      const pictures = new Map<string, Picture>();
-      await Promise.all(need.map(async ({ path, half }) => {
-        const row = rows.find((r) => r.path === path), name = half ? halfSize(path) : path;
-        if (!row) return;
+      const paths = [...new Set(p.slides.flatMap((x) => x.photos).filter(Boolean))];
+      const rows = paths.length ? must(await db.from("mk_photos").select("path,w,h,fx,fy").in("path", paths)) as (Photo & { path: string })[] : [];
+      const photos = new Map(rows.map((r) => [r.path, r])), loaded = new Map<string, Picture>();
+      await Promise.all(slideFiles(p.slides, i, p.style, photos).map(async (name) => {
         const bytes = new Uint8Array(await must(await files.download(name))!.arrayBuffer());
-        pictures.set(name, { ...jpegSize(bytes)!, fx: row.fx, fy: row.fy, href: dataUri(bytes) });
+        loaded.set(name, { ...jpegSize(bytes)!, href: dataUri(bytes) });
       }));
       const { bearWhite, bearInk } = await assets();
-      return saveImage(await toJpeg(slideSvg(slide, { brand: st.brand_name, pictures, bearWhite, bearInk })));
+      return saveImage(await toJpeg(slideSvg(p.slides, i, p.style, { brand: st.brand_name, photos, bearWhite, bearInk,
+        picture: (path, half) => loaded.get(half ? halfSize(path) : path)! })));
     },
     ig: {
       createItem: async (u, c) => await connected().createItem(u, c),
@@ -105,15 +104,11 @@ async function tick() {
   });
 }
 
-/** 글에 쓸 수 있는 사진과 종이. 오래 안 쓴 사진이 앞에 온다. */
+/** AI가 골라 써도 되는 사진. 오래 안 쓴 사진이 앞에 온다. */
 async function shelf(): Promise<Shelf> {
-  const rows = must(await db.from("mk_photos").select("kind,path,label,w,h,fx,fy,auto,used_at").eq("status", "ready")
-    .order("used_at", { ascending: true, nullsFirst: true }).order("created_at").limit(200)) as Any[];
-  return {
-    photos: rows.filter((r) => r.kind === "work" && r.auto).slice(0, 60)
-      .map((r) => ({ ...r, recent: !!r.used_at && Date.now() - Date.parse(r.used_at) < 21 * DAY })),
-    papers: rows.filter((r) => r.kind === "paper").map((r) => r.path),
-  };
+  const rows = must(await db.from("mk_photos").select("path,label,w,h,fx,fy,used_at").eq("status", "ready").eq("auto", true)
+    .order("used_at", { ascending: true, nullsFirst: true }).order("created_at").limit(60)) as Any[];
+  return rows.map((r) => ({ ...r, recent: !!r.used_at && Date.now() - Date.parse(r.used_at) < 21 * DAY }));
 }
 
 /** 보관함에 새로 들어온 사진을 AI가 살펴본다. 한 장이라도 처리했으면 true */
@@ -205,9 +200,9 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
   async state() {
     const { anthropic_key, ig_token, ig_user_id: _u, owner_key_hash: _o, cron_secret: _c, ...s } = await getSettings();
     const posts = must(await db.from("mk_posts")
-      .select("id,kind,topic,note,scheduled_at,status,caption,slides,images,photos,blog,blog_done,permalink,published_at,error,lease_until")
+      .select("id,kind,style,topic,note,scheduled_at,status,caption,slides,images,photos,blog,blog_done,permalink,published_at,error,lease_until")
       .order("scheduled_at", { ascending: false }).limit(100)) as Any[];
-    const library = must(await db.from("mk_photos").select("id,kind,path,label,fx,fy,auto,status")
+    const library = must(await db.from("mk_photos").select("id,path,label,fx,fy,auto,status")
       .order("created_at", { ascending: false }).limit(300)) as Any[];
     return {
       settings: { ...s, has_ai: !!anthropic_key, has_ig: !!ig_token },
@@ -221,7 +216,7 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
     for (const k of ["brand_name", "tone"]) if (k in b) patch[k] = text(b[k], 100);
     if ("brand_info" in b) patch.brand_info = text(b.brand_info, 4000);
     if ("keywords" in b) patch.keywords = text(b.keywords, 500);
-    if ("end_text" in b) patch.end_text = text(b.end_text, 60);
+    for (const k of ["end_text", "end_en"]) if (k in b) patch[k] = text(b[k], 60);
     for (const k of ["auto_topic", "paused"]) if (k in b) patch[k] = !!b[k];
     if ("post_time" in b) {
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.post_time)) throw new NeedsUser("시간을 확인해 주세요.");
@@ -248,10 +243,10 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
     return { path: await saveImage(readJpeg(b.data).bytes) };
   },
   async addLibrary(b) {
-    const full = readJpeg(b.data), { bytes, w, h } = readJpeg(b.half), kind = b.kind === "paper" ? "paper" : "work";
+    const full = readJpeg(b.data), { bytes, w, h } = readJpeg(b.half);
     const path = await saveImage(full.bytes);
     await saveImage(bytes, halfSize(path));
-    must(await db.from("mk_photos").insert({ kind, path, w, h, status: kind === "paper" ? "ready" : "new" }).select("id"));
+    must(await db.from("mk_photos").insert({ path, w, h }).select("id"));
   },
   async updateLibrary(b) {
     const patch: Any = { status: "ready" };
@@ -263,7 +258,7 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
   async deleteLibrary(b) {
     const { path } = must(await db.from("mk_photos").select("path").eq("id", String(b.id)).single()) as Any;
     const waiting = must(await db.from("mk_posts").select("slides").neq("status", "published")) as Any[];
-    if (waiting.some((p) => p.slides.some((x: Any) => x.paper === path || x.photos.includes(path)))) {
+    if (waiting.some((p) => p.slides.some((x: Any) => x.photos.includes(path)))) {
       throw new NeedsUser("예약된 글에서 쓰고 있는 사진이에요. 그 글이 올라간 뒤에 지워 주세요.");
     }
     must(await db.from("mk_photos").delete().eq("id", String(b.id)).select("id"));
@@ -279,7 +274,7 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
     const slot = b.scheduled_at ? null : nextSlot(Date.now(), s.post_days, s.post_time, await scheduledTimes());
     if (!b.scheduled_at && !slot) throw new NeedsUser("빈 예약 자리가 없어요.");
     must(await db.from("mk_posts").insert({
-      kind, brief, topic: text(b.topic, 200) || (brief ? `${weekName(brief)} 수업 안내` : ""), note: text(b.note, 2000), photos: kind === "photo" ? photos : [],
+      kind, brief, style: STYLES.includes(b.style) ? b.style : "wall", topic: text(b.topic, 200) || (brief ? `${weekName(brief)} 수업 안내` : ""), note: text(b.note, 2000), photos: kind === "photo" ? photos : [],
       scheduled_at: slot ? new Date(slot).toISOString() : when(b.scheduled_at),
     }).select("id"));
   },
@@ -290,21 +285,26 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
       if ([...String(b.caption)].length > 2200) throw new NeedsUser("인스타 글은 2,200자까지 쓸 수 있어요.");
       patch.caption = String(b.caption);
     }
+    const saved = must(await db.from("mk_posts").select("status,slides,brief,ig_container").eq("id", String(b.id)).single()) as Any;
     if (Array.isArray(b.slides)) {
-      const saved = must(await db.from("mk_posts").select("slides").eq("id", String(b.id)).single()) as Any;
-      const library = must(await db.from("mk_photos").select("path").eq("kind", "work")) as Any[];
+      const library = must(await db.from("mk_photos").select("path")) as Any[];
       patch.slides = mergeSlides(saved.slides, b.slides, new Set(library.map((p) => p.path)));
-      patch.images = [];
-      patch.status = "rendering";
     }
+    // 인스타에 이미 넘긴 글은 다시 그리지 않는다. 두 번 올라갈 수 있다.
+    if (patch.scheduled_at && !saved.ig_container) patch.slides = relabel(patch.slides ?? saved.slides, saved.brief, patch.scheduled_at) ?? patch.slides;
+    if (patch.slides) {
+      patch.images = [];
+      patch[saved.status === "failed" ? "resume_status" : "status"] = "rendering";
+    } else delete patch.slides;
     if (!Object.keys(patch).length) return;
-    await editPost(b.id, patch, patch.status || "caption" in patch ? ["ready"] : EDITABLE);
+    await editPost(b.id, patch, Array.isArray(b.slides) || "caption" in patch ? ["ready"] : patch.slides ? [saved.status] : EDITABLE);
   },
   async retryPost(b) {
     const p = must(await db.from("mk_posts").select("*").eq("id", String(b.id)).single()) as Any;
     // 시간이 지난 글은 지금 올린다. 화면에서 먼저 확인을 받는다.
-    await editPost(b.id, { status: p.resume_status ?? "new", attempts: 0, error: null, next_try_at: new Date().toISOString(),
-      scheduled_at: when(p.scheduled_at) }, ["failed"]);
+    const scheduled_at = when(p.scheduled_at), slides = p.ig_container ? null : relabel(p.slides, p.brief, scheduled_at);
+    await editPost(b.id, { status: slides ? "rendering" : p.resume_status ?? "new", ...(slides && { slides, images: [] }), attempts: 0, error: null,
+      next_try_at: new Date().toISOString(), scheduled_at }, ["failed"]);
   },
   async rewritePost(b) {
     await editPost(b.id, { status: "new", caption: "", slides: [], images: [], blog: null, attempts: 0, error: null,

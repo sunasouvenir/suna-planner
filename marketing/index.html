@@ -73,7 +73,8 @@ ol{padding-left:22px}
 .grid img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:8px;background:var(--tint)}
 .grid span{display:block;font-size:13px;line-height:1.4;color:var(--soft);margin-top:4px}
 .swap{display:flex;gap:8px;margin:0 0 14px}
-.swap img{display:block;width:84px;aspect-ratio:4/5;object-fit:cover;border-radius:8px}
+.swap img,.swap .none{display:block;width:84px;aspect-ratio:4/5;object-fit:cover;border-radius:8px}
+.swap .none{display:grid;place-items:center;border:1px dashed var(--soft);color:var(--soft);font-size:13px}
 dialog{border:0;border-radius:14px;padding:16px;background:var(--card);color:var(--ink);width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto}
 dialog::backdrop{background:rgb(0 0 0/.6)}
 .slides{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;margin:0 -16px}
@@ -126,6 +127,11 @@ dialog::backdrop{background:rgb(0 0 0/.6)}
             <label>안내 2<textarea name="info2" rows="3" maxlength="120" placeholder="오후반&#10;14:00–16:00&#10;30,000원"></textarea></label>
           </div>
         </div>
+        <fieldset class="pick" id="styleBox"><legend>디자인</legend>
+          <label><input type="radio" name="style" value="wall" checked><span>전시 벽 초록</span></label>
+          <label><input type="radio" name="style" value="wall-light"><span>전시 벽 회색</span></label>
+          <label><input type="radio" name="style" value="magazine"><span>잡지</span></label>
+        </fieldset>
         <label id="topicBox">주제<input name="topic" maxlength="200" placeholder="예: 석고 부케 오래 보관하는 법"></label>
         <label>꼭 넣을 내용 (선택)<textarea name="note" rows="3" maxlength="2000" placeholder="가격, 날짜, 신청 방법처럼 정확해야 하는 정보"></textarea></label>
         <fieldset class="pick"><legend>올릴 시간</legend>
@@ -147,12 +153,6 @@ dialog::backdrop{background:rgb(0 0 0/.6)}
         <p class="state" hidden></p>
       </form>
       <div class="grid" id="works"></div>
-      <form id="addPaper">
-        <h2>종이 배경</h2>
-        <label>종이 사진 넣기<input type="file" accept="image/*" multiple style="display:block;margin-top:8px;max-width:100%"><small>여러 장이면 카드마다 번갈아 써요. 가로 1,080픽셀보다 크면 더 선명해요.</small></label>
-        <p class="state" hidden></p>
-      </form>
-      <div class="grid" id="papers"></div>
     </section>
 
     <section id="blog" hidden>
@@ -175,7 +175,8 @@ dialog::backdrop{background:rgb(0 0 0/.6)}
         <label>소개<textarea name="brand_info" rows="6" maxlength="4000" placeholder="위치, 수업 종류, 가격, 신청 방법, 영업시간"></textarea><small>AI는 여기 적힌 사실만 글에 써요. 자세할수록 글이 좋아져요.</small></label>
         <label>말투<input name="tone" maxlength="100"></label>
         <label>핵심어<input name="keywords" maxlength="500" placeholder="예: 다사 공방, 대실 원데이클래스"></label>
-        <label>주간 안내 마지막 장 문구<textarea name="end_text" rows="2" maxlength="60"></textarea></label>
+        <label>카드 마지막 장 문구<textarea name="end_text" rows="2" maxlength="60"></textarea></label>
+        <label>마지막 장 영어 문구<input name="end_en" maxlength="60"></label>
         <button class="btn main">공방 정보 저장</button>
       </form>
       <form id="ig">
@@ -271,7 +272,7 @@ function render() {
   const notes = [];
   if (s.paused) notes.push("자동 업로드를 멈춰 두었어요.");
   if (!s.has_ai) notes.push("설정에서 Claude API 키를 넣어야 글을 쓸 수 있어요.");
-  if (!data.library.some((p) => p.kind === "work")) notes.push("사진 탭에 작품 사진을 넣으면 카드에 써요.");
+  if (!data.library.length) notes.push("사진 탭에 작품 사진을 넣으면 카드에 써요.");
   if (!s.has_ig) notes.push("설정에서 인스타그램을 연결해야 글이 올라가요.");
   if (s.ig_error) notes.push(s.ig_error);
   $("#notice").hidden = !notes.length; $("#notice").textContent = notes.join(" ");
@@ -288,12 +289,9 @@ function render() {
   const blogs = data.posts.filter((p) => p.blog).sort((a, b) => a.blog_done - b.blog_done);
   $("#blogList").replaceChildren(...(blogs.length ? blogs.map(blogView) : [el("p", { className: "empty" }, "글을 예약하면 블로그 원고도 함께 만들어져요.")]));
   $$("details[data-id]").forEach((d) => (d.open = open.has(d.dataset.id)));
-  for (const [id, kind, empty] of [["works", "work", "아직 작품 사진이 없어요."], ["papers", "paper", "아직 종이 사진이 없어요."]]) {
-    const list = data.library.filter((p) => p.kind === kind);
-    $("#" + id).replaceChildren(...(list.length ? list.map((p) => el("button", { type: "button", onclick: () => photoDialog(p) },
-      el("img", { src: p.thumb, alt: p.label || "이름 없는 사진", loading: "lazy" }),
-      kind === "work" && el("span", {}, p.status === "new" ? (s.has_ai ? "살펴보는 중" : "API 키가 필요해요") : (p.auto ? "" : "자동 사용 안 함 · ") + (p.label || "설명 없음")))) : [el("p", { className: "state", style: "grid-column:1/-1" }, empty)]));
-  }
+  $("#works").replaceChildren(...(data.library.length ? data.library.map((p) => el("button", { type: "button", onclick: () => photoDialog(p) },
+    el("img", { src: p.thumb, alt: p.label || "이름 없는 사진", loading: "lazy" }),
+    el("span", {}, p.status === "new" ? (s.has_ai ? "살펴보는 중" : "API 키가 필요해요") : (p.auto ? "" : "자동 사용 안 함 · ") + (p.label || "설명 없음")))) : [el("p", { className: "state", style: "grid-column:1/-1" }, "아직 작품 사진이 없어요.")]));
 }
 
 function openDialog(...kids) {
@@ -314,20 +312,20 @@ function photoDialog(p) {
   let { fx, fy } = p;
   const dot = el("i"), label = el("input", { value: p.label, maxLength: 80 }), auto = el("input", { type: "checkbox", checked: p.auto });
   const place = () => { dot.style.left = fx * 100 + "%"; dot.style.top = fy * 100 + "%"; };
-  const box = el("div", { className: "focus" }, el("img", { src: p.url, alt: p.label }), p.kind === "work" && dot);
-  if (p.kind === "work") box.onclick = (e) => { const r = box.getBoundingClientRect(); fx = (e.clientX - r.left) / r.width; fy = (e.clientY - r.top) / r.height; place(); };
+  const box = el("div", { className: "focus" }, el("img", { src: p.url, alt: p.label }), dot);
+  box.onclick = (e) => { const r = box.getBoundingClientRect(); fx = (e.clientX - r.left) / r.width; fy = (e.clientY - r.top) / r.height; place(); };
   place();
   const close = (ok) => ok && $("#dialog").close();
-  openDialog(box, ...(p.kind === "work" ? [
-    el("p", { className: "help", style: "margin:0 0 12px" }, "사진을 눌러 꼭 보여야 하는 곳을 정하세요. 길게 잘려도 그 부분이 남아요."),
-    el("label", {}, "설명", label), el("label", { className: "check" }, auto, el("span", {}, "AI가 골라 써도 돼요"))] : []),
+  openDialog(box,
+    el("p", { className: "help", style: "margin:0 0 12px" }, "사진을 눌러 꼭 보여야 하는 곳을 정하세요. 잘려도 그 부분이 남아요."),
+    el("label", {}, "설명", label), el("label", { className: "check" }, auto, el("span", {}, "AI가 골라 써도 돼요")),
     el("div", { className: "row" },
-      p.kind === "work" && button("저장", (e) => run(e.target, () => api("updateLibrary", { id: p.id, label: label.value.trim(), auto: auto.checked, fx, fy }), "저장했어요.").then(close), "main"),
+      button("저장", (e) => run(e.target, () => api("updateLibrary", { id: p.id, label: label.value.trim(), auto: auto.checked, fx, fy }), "저장했어요.").then(close), "main"),
       button("삭제", (e) => confirm("이 사진을 보관함에서 삭제할까요?") && run(e.target, () => api("deleteLibrary", { id: p.id }), "삭제했어요.").then(close), "bad"),
       button("닫기", () => $("#dialog").close())));
 }
 function pickPhoto(onpick) {
-  const list = data.library.filter((p) => p.kind === "work" && p.status === "ready");
+  const list = data.library.filter((p) => p.status === "ready");
   openDialog(el("h2", {}, "사진 고르기"), el("div", { className: "grid" }, ...list.map((p) => el("button", { type: "button", onclick: () => { $("#dialog").close(); onpick(p); } },
     el("img", { src: p.thumb, alt: p.label, loading: "lazy" }), el("span", {}, p.label)))), button("닫기", () => $("#dialog").close()));
 }
@@ -360,14 +358,14 @@ function postView(p) {
 /** 장마다 고칠 수 있는 글 칸. [이름, 읽기, 쓰기, 여러 줄] */
 function slideFields(s) {
   const f = (name, key, long) => [name, () => s[key], (v) => (s[key] = v), long];
+  const small = s.type === "end" ? [f("작은 글씨", "left")] : [f("작은 글씨 왼쪽", "left"), ...(s.right ? [f("작은 글씨 오른쪽", "right")] : [])];
   const each = (name, key) => s[key].map((_, i) => [`${name} ${i + 1}`, () => s[key][i], (v) => (s[key][i] = v), true]);
-  return {
-    cover: () => [f("제목", "title", true), f("오른쪽 글씨", "right")],
-    week: () => [f("월", "title"), f("날짜", "right", true), ...each("안내", "info")],
-    split: () => [f("세로 글씨", "word"), ...each("내용", "items")],
-    text: () => [f("세로 글씨", "word"), f("제목", "title", true), f("설명", "body", true)],
-    end: () => [f("세로 글씨", "word"), f("문구", "title", true)],
-  }[s.type]();
+  return [f("영어 제목", "head"), ...small, ...{
+    cover: () => [f("한글 제목", "title", true), ...each("안내", "info")],
+    day: () => each("수업", "names"),
+    tip: () => [f("한글 제목", "title", true), f("설명", "body", true)],
+    end: () => [f("한글 제목", "title", true), f("설명", "body", true)],
+  }[s.type]()];
 }
 function editView(p) {
   const cap = el("textarea", { rows: 10, value: p.caption, maxLength: 2200 });
@@ -375,8 +373,10 @@ function editView(p) {
   const slides = structuredClone(p.slides);
   const parts = slides.map((s, i) => el("details", {}, el("summary", {}, `${i + 1}번 카드`),
     s.photos.length > 0 && el("div", { className: "swap" }, ...s.photos.map((path, k) => {
-      const img = el("img", { src: data.library.find((x) => x.path === path)?.thumb || p.images[i] || "", alt: `사진 ${k + 1} 바꾸기` });
-      return el("button", { type: "button", onclick: () => pickPhoto((n) => { s.photos[k] = n.path; img.src = n.thumb; }) }, img);
+      const box = el("button", { type: "button", "aria-label": `사진 ${k + 1} ${path ? "바꾸기" : "넣기"}`, onclick: () => pickPhoto((n) => { s.photos[k] = n.path; show(n.thumb); }) });
+      const show = (src) => box.replaceChildren(src ? el("img", { src, alt: "" }) : el("span", { className: "none" }, "사진 넣기"));
+      show(path && (data.library.find((x) => x.path === path)?.thumb || p.images[i]));
+      return box;
     })),
     s.photos.length > 0 && el("p", { className: "help", style: "margin:-8px 0 12px" }, "사진을 누르면 바꿀 수 있어요."),
     ...slideFields(s).map(([name, get, set, long]) => {
@@ -446,14 +446,14 @@ async function resize(file) {
   };
   return { data: draw(1), half: draw(0.5) };
 }
-for (const [id, kind] of [["addWork", "work"], ["addPaper", "paper"]]) {
-  const input = $(`#${id} input`), note = $(`#${id} .state`);
+{
+  const input = $("#addWork input"), note = $("#addWork .state");
   input.onchange = async () => {
     const list = [...input.files]; let done = 0, failed = "";
     input.disabled = true; note.hidden = false;
     for (const f of list) {
       note.textContent = `${list.length}장 중 ${done + 1}번째 사진을 넣고 있어요.`;
-      try { await api("addLibrary", { kind, ...(await resize(f)) }); done++; } catch (e) { failed = e.message; }
+      try { await api("addLibrary", await resize(f)); done++; } catch (e) { failed = e.message; }
     }
     input.disabled = false; input.value = ""; note.hidden = true;
     toast(failed ? `${done}장을 넣었어요. ${failed}` : `${done}장을 넣었어요.`);
@@ -491,7 +491,7 @@ $("#pause").onclick = (e) => run(e.target, () => api("saveSettings", { paused: !
 const create = $("#create");
 create.onchange = (e) => {
   const f = create.elements, kind = f.kind.value;
-  $("#photoBox").hidden = kind !== "photo"; $("#weekBox").hidden = kind !== "week"; $("#topicBox").hidden = kind === "week"; $("#atBox").hidden = f.time.value !== "pick";
+  $("#photoBox").hidden = kind !== "photo"; $("#styleBox").hidden = kind === "photo"; $("#weekBox").hidden = kind !== "week"; $("#topicBox").hidden = kind === "week"; $("#atBox").hidden = f.time.value !== "pick";
   if (kind === "week" && (!$("#days7").children.length || e?.target.name === "week")) drawWeek();
   if (kind === "week" && e?.target.name === "kind") for (const i of [0, 1]) f["info" + (i + 1)].value ||= data.settings.week_info[i] || "";
 };
@@ -505,7 +505,7 @@ $("#files").onchange = async (e) => {
 };
 create.onsubmit = async (e) => {
   e.preventDefault();
-  const f = create.elements, body = { kind: f.kind.value, topic: f.topic.value.trim(), note: f.note.value.trim() };
+  const f = create.elements, body = { kind: f.kind.value, style: f.style.value, topic: f.topic.value.trim(), note: f.note.value.trim() };
   if (body.kind === "photo" && !photos.length) return toast("사진을 골라 주세요.");
   if (body.kind === "week") {
     body.topic = "";

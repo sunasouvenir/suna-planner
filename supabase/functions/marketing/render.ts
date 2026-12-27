@@ -20,7 +20,7 @@ async function load(): Promise<Loaded> {
     `${CDN}/@resvg/resvg-wasm@2.6.2/index_bg.wasm`,
     `${ASSETS}/bear-white.png`, `${ASSETS}/bear-ink.png`,
     `${CDN}/pretendard@1.3.9/dist/public/static/alternative/Pretendard-Light.ttf`,
-    `${ASSETS}/SunaTitle-Bold.otf`, `${ASSETS}/ArchivoWide-Light.ttf`, `${ASSETS}/ArchivoWide-ExtraBold.ttf`,
+    `${ASSETS}/SunaTitle-Bold.otf`, `${ASSETS}/ArchivoWide-ExtraBold.ttf`,
   ].map(get));
   await initWasm(wasm);
   return { fontBuffers, bearWhite: dataUri(white, "png"), bearInk: dataUri(ink, "png") };

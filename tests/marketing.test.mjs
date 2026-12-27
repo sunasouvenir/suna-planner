@@ -3,8 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { advance, buildCaption, NeedsUser, nextSlot } from "../supabase/functions/marketing/core.ts";
 import { instagram } from "../supabase/functions/marketing/instagram.ts";
-import { slideImages, slideSvg, wrap } from "../supabase/functions/marketing/cards.ts";
-import { dateLines, infoSlides, jpegSize, mergeSlides, weekSlides } from "../supabase/functions/marketing/slides.ts";
+import { slideFiles, slideSvg, wrap } from "../supabase/functions/marketing/cards.ts";
+import { dateRange, infoSlides, jpegSize, mergeSlides, relabel, weekLabel, weekSlides } from "../supabase/functions/marketing/slides.ts";
 
 const T = Date.parse("2026-12-28T10:00:00Z"); // 월요일 19:00 KST
 const iso = (t) => t && new Date(t).toISOString();
@@ -84,45 +84,98 @@ test("인스타 요청 형식과 만료된 토큰 처리", async () => {
 });
 
 const photos = ["a", "b", "c", "d", "e", "f"].map((p) => ({ path: p, label: p, w: 4, h: 3, fx: 0.5, fy: 0.5 }));
-const tips = (n, photo = (i) => i + 2) => Array.from({ length: n }, (_, i) => ({ title: `t${i + 1}`, body: `b${i + 1}`, photo: photo(i) }));
-const info = (n, photo, library = photos) => infoSlides({ title: "제목", word: "보관법", tips: tips(n, photo), cover_photo: 1 }, library, ["p1", "p2"]);
+const tips = (n, photo = (i) => i + 2) => Array.from({ length: n }, (_, i) => ({ title: `t${i + 1}`, title_en: `T${i + 1}`, body: `b${i + 1}`, photo: photo(i) }));
+const END = { end_text: "신청은\nDM", end_en: "Book by DM" };
+const info = (n, { photo, library = photos, style = "wall" } = {}) => infoSlides({ title: "제목", title_en: "Title", tips: tips(n, photo), cover_photo: 1 }, library, style, END);
+const WEEK = { info: ["오전반", ""], days: [{ date: "2027-01-07", classes: ["다"] }, { date: "2027-01-04", classes: ["가", "나"] }, { date: "2027-01-05", classes: ["라"] }] };
+const week = (picks, { style = "wall", library = photos, brief = WEEK, at = "2027-01-04T10:00:00Z" } = {}) => weekSlides(brief, picks, library, style, END, at);
 
-test("정보 카드는 사진 장과 글 장을 번갈아 놓고 모든 항목을 한 번씩 담는다", () => {
-  const s = info(5);
-  assert.deepEqual(s.map((x) => x.type), ["cover", "split", "text", "split"]);
-  assert.equal(s[0].right, "5가지");
-  assert.deepEqual([s[1].items, s[2].title, s[3].items, s[3].number, s[3].flip], [["t1", "t2"], "t3", ["t4", "t5"], 4, true]);
-  assert.deepEqual(s.flatMap((x) => x.photos), ["a", "b", "c", "e", "f"]);
+test("정보 카드는 표지, 한 장에 한 가지씩, 마지막 장으로 나뉜다", () => {
+  const s = info(3);
+  assert.deepEqual(s.map((x) => [x.type, x.head, x.left]), [["cover", "Title", "3 Tips"], ["tip", "T1", "Tip 1 of 3"], ["tip", "T2", "Tip 2 of 3"], ["tip", "T3", "Tip 3 of 3"], ["end", "See You in Class", "Book by DM"]]);
+  // 전시 벽은 표지 그림이 첫 항목까지 이어지므로 그 장에는 사진 자리가 없다
+  assert.deepEqual(s.map((x) => x.photos), [["a"], [], ["c"], ["d"], []]);
+  assert.deepEqual(info(3, { style: "magazine" }).map((x) => x.photos), [["a"], ["b"], ["c"], ["d"], ["e"]]);
 });
 
-test("사진이 없거나 번호가 잘못되면 글 장으로 만들고 같은 사진을 두 번 쓰지 않는다", () => {
-  assert.deepEqual(info(3, () => 0, []).map((x) => x.type), ["cover", "text", "text", "text"]);
-  assert.equal(info(3, () => 0, [])[0].paper, "p1");
-  assert.deepEqual(info(3, () => 1).flatMap((x) => x.photos), ["a"]);
-  assert.deepEqual(info(3, () => 99).map((x) => x.type), ["cover", "text", "text", "text"]);
+test("사진이 없거나 번호가 잘못되면 자리를 비우고 같은 사진을 두 번 쓰지 않는다", () => {
+  assert.deepEqual(info(2, { library: [] }).map((x) => x.photos), [[""], [""], [""], []]);
+  assert.deepEqual(info(3, { photo: () => 1 }).flatMap((x) => x.photos).filter(Boolean), ["a"]);
+  assert.deepEqual(info(3, { photo: () => 99 }).flatMap((x) => x.photos).filter(Boolean), ["a"]);
 });
 
-test("주간 안내는 요일마다 한 장이고 맞는 사진이 없는 수업은 비워 둔다", () => {
-  const brief = { info: ["오전반", ""], days: [{ date: "2027-01-07", classes: ["다"] }, { date: "2027-01-04", classes: ["가", "나"] }, { date: "2027-01-05", classes: ["라"] }] };
-  const s = weekSlides(brief, { cover_photo: 0, class_photos: [2, 3, 0, 4] }, photos, [], "문의는 DM");
-  assert.deepEqual(s.map((x) => x.word), ["", "MONDAY", "TUESDAY", "THURSDAY", "SEE YOU"]);
-  assert.deepEqual([s[0].title, s[0].right], ["JAN 2027", "4 — 5\n7"]);
-  assert.deepEqual(s.map((x) => x.photos), [["a"], ["b", "c"], [], ["d"], []]);
-  assert.equal(dateLines(["2027-01-31", "2027-02-01", "2027-02-03"]), "31 — 1\n3");
+test("주간 안내는 날짜순이고, 첫날 첫 작품이 표지로 이어지며, 맞는 사진이 없는 수업은 비워 둔다", () => {
+  const s = week({ cover_photo: 1, class_photos: [2, 3, 0, 4] });
+  assert.deepEqual(s.map((x) => [x.head, x.left, x.right]), [["This Week’s Classes", "January 4 – 7, 2027", "Mon, Tue, Thu"], ["Monday", "January 4, 2027", "2 Classes"],
+    ["Tuesday", "January 5, 2027", "1 Class"], ["Thursday", "January 7, 2027", "1 Class"], ["See You in Class", "Book by DM", ""]]);
+  assert.deepEqual(s.map((x) => x.photos), [["b"], ["b", "c"], [""], ["d"], []]);
+  assert.deepEqual(week({ cover_photo: 1, class_photos: [2, 3, 0, 4] }, { style: "magazine" }).map((x) => x.photos), [["a"], ["b", "c"], [""], ["d"], ["e"]]);
+  assert.deepEqual(week({ cover_photo: 0, class_photos: [1] }, { library: photos.slice(0, 1), brief: { info: [], days: [{ date: "2027-01-04", classes: ["가"] }] } })[0].photos, ["a"]);
+});
+
+test("날짜 범위와 이번 주·다음 주를 올리는 날에 맞춘다", () => {
+  assert.equal(dateRange("2027-01-31", "2027-02-03"), "January 31 – February 3, 2027");
+  assert.equal(dateRange("2026-12-28", "2027-01-02"), "December 28, 2026 – January 2, 2027");
+  assert.equal(dateRange("2027-01-04", "2027-01-04"), "January 4, 2027");
+  assert.equal(weekLabel("2027-01-03T14:59:00Z", "2027-01-04").title, "다음 주 수업"); // 한국 시간 일요일 밤
+  assert.equal(weekLabel("2027-01-03T15:00:00Z", "2027-01-04").title, "이번 주 수업"); // 월요일 0시
+  assert.equal(weekLabel("2026-12-20T03:00:00Z", "2027-01-04").title, "수업 안내");
+  const s = week({ cover_photo: 1, class_photos: [] });
+  assert.equal(relabel(s, WEEK, "2027-01-06T00:00:00Z"), null);
+  assert.deepEqual(relabel(s, WEEK, "2027-01-01T00:00:00Z").map((x) => x.head).slice(0, 2), ["Next Week’s Classes", "Monday"]);
+  assert.equal(relabel([{ ...s[0], head: "My Title" }], WEEK, "2027-01-01T00:00:00Z")[0].head, "My Title");
 });
 
 test("화면에서 고칠 때 장의 구조와 모르는 사진은 바뀌지 않는다", () => {
-  const s = mergeSlides(info(3), [{ type: "end", title: "새 제목", photos: ["f"] }, { items: ["새 내용"], photos: ["x", "d"] }], new Set(["d", "f"]));
+  const s = mergeSlides(week({ cover_photo: 1, class_photos: [2, 0] }), [{ type: "end", title: "새 제목", photos: ["f"] }, { names: ["새 수업"], photos: ["x", "d", "e"] }], new Set(["d", "e", "f"]));
   assert.deepEqual([s[0].type, s[0].title, s[0].photos], ["cover", "새 제목", ["f"]]);
-  assert.deepEqual([s[1].items, s[1].photos], [["새 내용", "t2"], ["b", "d"]]);
+  assert.deepEqual([s[1].names, s[1].photos], [["새 수업", "나"], ["f", "d"]]);
+  const other = mergeSlides(week({ cover_photo: 1, class_photos: [2, 0] }), [{}, { photos: ["e"] }], new Set(["e"]));
+  assert.deepEqual([other[0].photos, other[1].photos], [["e"], ["e", ""]]); // 이어지는 그림은 같이 바뀐다
 });
 
-test("카드 칸에 맞는 크기의 사진을 원래 크기 그대로 잘라 쓴다", () => {
-  const s = { ...info(3)[1], photos: ["a.jpg", "b.jpg"], paper: "p.jpg" };
-  assert.deepEqual(slideImages(s), [{ path: "a.jpg", half: false }, { path: "b.jpg", half: true }, { path: "p.jpg", half: true }]);
-  const pictures = new Map([["a.jpg", { href: "A", w: 1080, h: 1440, fx: 1, fy: 0.9 }], ["b-s.jpg", { href: "B", w: 900, h: 675, fx: 0.5, fy: 0.5 }], ["p-s.jpg", { href: "P", w: 540, h: 675 }]]);
-  const svg = slideSvg(s, { brand: "", pictures, bearWhite: "", bearInk: "" });
-  for (const box of ['viewBox="540 90 540 1350"', 'viewBox="180 0 540 675"', 'viewBox="0 0 540 675"']) assert.ok(svg.includes(box), box);
+// ArchivoWide-ExtraBold.ttf에서 잰 대문자 너비
+const CAPS = [93, 91, 94, 93, 86, 80, 101, 99, 37, 73, 95, 75, 115, 99, 101, 86, 101, 93, 87, 85, 97, 90, 121, 94, 92, 86];
+const box = (re, svg) => [...svg.matchAll(re)].map((m) => m.slice(1).map(Number));
+test("수업 수, 사진 비율, 글 길이가 달라도 글씨와 작품이 화면 안에 있고 겹치지 않는다", () => {
+  const longName = "봄꽃 가득한 정원을 그리는 아크릴 원데이 클래스";
+  let cards = 0;
+  for (const style of ["wall", "wall-light", "magazine"]) for (const r of [0.5, 0.75, 1, 1.33, 2.2]) for (const name of ["튤립 정물", longName]) {
+    const library = photos.map((p, i) => ({ ...p, w: Math.round(600 * Math.sqrt(i % 2 ? r : 1 / r)), h: 600 }));
+    const kit = { brand: "수나공방", photos: new Map(library.map((p) => [p.path, p])), bearWhite: "", bearInk: "", picture: (p, half) => { const q = library.find((x) => x.path === p); return { href: p, w: q.w * (half ? 1 : 2), h: q.h * (half ? 1 : 2) }; } };
+    const sets = [1, 2, 3].flatMap((n) => [[1, 2, 3, 4, 5, 6], [0, 2, 0, 3, 0, 4], []].map((picks) => week({ cover_photo: 5, class_photos: picks }, { style, library,
+      brief: { info: ["오전반\n10:00–12:00\n30,000원", "오후반\n14:00–16:00\n30,000원"], days: ["2026-12-28", "2027-01-02"].map((date) => ({ date, classes: Array(n).fill(name) })) } })));
+    sets.push(...[(i) => i + 2, () => 0].map((photo) => infoSlides({ title: "석고 부케 오래 두는 방법", title_en: "Caring for Your Plaster Bouquet", cover_photo: 1,
+      tips: tips(5, photo).map((t) => ({ ...t, title: "햇빛이 바로 드는 창가는 피하기", title_en: "Keep It Out of Sunlight", body: "오래 두면 색이 바랠 수 있어요. 선반 안쪽이나 그늘진 벽에 두는 편이 좋고 가끔 자리를 바꿔 주세요." })) }, library, style, END)));
+    for (const slides of sets) slides.forEach((s, i) => {
+      const svg = slideSvg(slides, i, style, kit), where = JSON.stringify([style, r, name.length, i, s.type, s.names.length, s.photos]);
+      cards++;
+      assert.ok(!/NaN|undefined|(?<!fill-|stop-)opacity=/.test(svg), where);
+      const texts = [...svg.matchAll(/<text x="(-?\d+)" y="(-?\d+)"[^>]*font-weight="(\d+)" font-size="([\d.]+)" text-anchor="(\w+)"[^>]*>([^<]*)</g)].map(([, x, y, weight, size, anchor, t]) => {
+        const text = t.replace(/&#\d+;/g, "x"), w = [...text].reduce((n, c) => n + (c === " " ? 0.27 : /[가-힣]/.test(c) ? (weight === "300" ? 0.86 : 0.96) : /[A-Z]/.test(c) ? (weight === "300" ? 0.68 : CAPS[c.charCodeAt(0) - 65] / 100) : /[a-z0-9]/.test(c) ? 0.55 : 0.35), 0) * size;
+        const x0 = anchor === "end" ? x - w : +x;
+        return { x0, x1: x0 + w, y0: y - size * 0.75, y1: +y + size * 0.1, text };
+      }).filter((t) => t.text);
+      for (const t of texts) assert.ok(t.x0 >= 50 && t.x1 <= 1036 && t.y0 >= 40 && t.y1 <= 1320, `${where} 화면 밖: ${JSON.stringify(t)}`);
+      texts.forEach((t, k) => texts.slice(k + 1).forEach((u) => assert.ok(t.x1 <= u.x0 || u.x1 <= t.x0 || t.y1 <= u.y0 || u.y1 <= t.y0, `${where} 글씨 겹침: ${t.text} / ${u.text}`)));
+      if (style === "magazine") return;
+      const works = box(/<(?:svg|image)(?: href="[a-f]")? x="(-?[\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g, svg.replace(/^<svg[^>]*>/, "")).filter(([, , w]) => w > 0 && w !== 220);
+      works.forEach(([x, y, w, h], k) => {
+        assert.ok(y >= 280 && y + h <= 1110 && (x + w <= 1010 || i === 0) && (x >= 70 || i === 1), `${where} 작품 자리: ${[x, y, w, h]}`);
+        works.slice(k + 1).forEach(([a, b, c, d]) => assert.ok(x + w <= a || a + c <= x || y + h <= b || b + d <= y, `${where} 작품 겹침`));
+        for (const t of texts) assert.ok(t.x1 <= x || x + w <= t.x0 || t.y1 <= y || y + h <= t.y0, `${where} 글씨가 작품을 가림: ${t.text}`);
+      });
+    });
+  }
+  assert.ok(cards > 1000, String(cards));
+});
+
+test("작게 거는 작품은 절반 크기 파일을, 화면을 채우는 사진은 원래 크기를 쓴다", () => {
+  const map = new Map(["a.jpg", "b.jpg", "c.jpg"].map((p) => [p, { w: 540, h: 720, fx: 0.5, fy: 0.5 }]));
+  const cover = week({ cover_photo: 0, class_photos: [] })[0], day = { ...week({ cover_photo: 0, class_photos: [] })[2], names: ["가", "나"], photos: ["b.jpg", "c.jpg"] };
+  const slides = [{ ...cover, photos: ["a.jpg"] }, { ...day, names: ["가"], photos: ["b.jpg"] }, day];
+  assert.deepEqual([0, 1, 2].map((i) => slideFiles(slides, i, "wall", map)), [["a.jpg"], ["a.jpg", "b.jpg"], ["b-s.jpg", "c-s.jpg"]]);
+  assert.deepEqual(slideFiles(slides, 2, "magazine", map).sort(), ["b.jpg", "c-s.jpg"]);
 });
 
 test("JPEG 크기를 읽고 다른 파일은 거른다", () => {
@@ -132,9 +185,11 @@ test("JPEG 크기를 읽고 다른 파일은 거른다", () => {
 
 test("카드 글자는 줄바꿈되고 특수문자가 안전하다", () => {
   assert.ok(wrap("가나다라마바사 ".repeat(10).trim(), 50, 880).length > 1);
-  assert.deepEqual(wrap("석고 부케", 30, 60, false, 300), ["석고", "부케"]);
   assert.deepEqual(wrap("벽에 걸 때는 두 곳을 고정하기", 31, 235), ["벽에 걸 때는", "두 곳을 고정하기"]);
-  const kit = { brand: "수나<공방>", pictures: new Map(), bearWhite: "", bearInk: "" };
-  const all = info(3, undefined).map((x) => slideSvg({ ...x, title: "<b>&\"", body: "🌿끝 3개" }, kit)).join("");
-  assert.ok(!all.includes("<b>") && !all.includes("🌿") && all.includes("끝 3개") && !all.includes("NaN"));
+  const kit = { brand: "수나<공방>", photos: new Map(), picture: () => null, bearWhite: "", bearInk: "" };
+  for (const style of ["wall", "magazine"]) {
+    const slides = info(3, { style }).map((x) => ({ ...x, title: "<b>&\"", body: "🌿끝 3개", head: "봄 Class" }));
+    const all = slides.map((_, i) => slideSvg(slides, i, style, kit)).join("");
+    assert.ok(!all.includes("<b>") && !all.includes("🌿") && all.includes("끝 3개") && all.includes('font-family="Suna Title"') && !all.includes("NaN"));
+  }
 });

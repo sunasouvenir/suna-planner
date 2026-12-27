@@ -1,16 +1,16 @@
 // 예약 계산과 게시 단계 처리. 외부 서비스는 deps로 받아 테스트할 수 있게 한다.
 
-import type { Brief, Slide } from "./slides.ts";
+import type { Brief, Slide, Style } from "./slides.ts";
 
 export type Blog = { title: string; body: string; tags: string[] };
 export type Post = {
-  id: string; kind: "photo" | "card" | "week"; topic: string; note: string; photos: string[]; brief: Brief | null;
+  id: string; kind: "photo" | "card" | "week"; topic: string; note: string; photos: string[]; brief: Brief | null; style: Style;
   scheduled_at: string; status: string; resume_status: string | null; caption: string;
   slides: Slide[]; images: string[]; blog: Blog | null;
   ig_container: string | null; attempts: number; lease_until: string;
 };
 export type Settings = {
-  brand_name: string; brand_info: string; tone: string; keywords: string; end_text: string;
+  brand_name: string; brand_info: string; tone: string; keywords: string; end_text: string; end_en: string;
   post_days: number[]; post_time: string; auto_topic: boolean; paused: boolean;
   anthropic_key: string | null; ig_token: string | null; ig_user_id: string | null;
 };

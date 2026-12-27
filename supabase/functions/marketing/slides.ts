@@ -1,92 +1,110 @@
-// 카드 한 벌을 어떤 장으로 나눌지 정한다.
+// 카드 한 벌을 어떤 장으로 나눌지 정한다. 그리는 일은 cards.ts가 한다.
 
+export const STYLES = ["wall", "wall-light", "magazine"] as const;
+export type Style = typeof STYLES[number];
 export type Slide = {
-  type: "cover" | "week" | "split" | "text" | "end";
-  word: string;      // 세로로 세우는 큰 글씨
-  title: string;
-  right: string;     // 표지 오른쪽 위 글씨
+  type: "cover" | "day" | "tip" | "end";
+  head: string;      // 굵은 영어 제목
+  left: string;      // 제목 아래 작은 글씨 (왼쪽)
+  right: string;     //                    (오른쪽)
+  title: string;     // 한글 제목
   body: string;
-  items: string[];   // 번호 목록
+  names: string[];   // 그날의 수업 이름
   info: string[];    // 주간 안내 표지의 시간·가격 칸
-  number: number;    // text 장의 번호, split 장의 시작 번호
-  photos: string[];  // [긴 사진, 작은 사진] 또는 [표지 사진]
-  paper: string | null;
-  flip: boolean;     // 종이를 오른쪽 아래에 둔다
+  photos: string[];  // day는 names와 같은 순서. 빈 글자는 사진이 없는 자리
 };
 export type LibraryPhoto = { path: string; label: string; w: number; h: number; fx: number; fy: number };
 export type Brief = { info: string[]; days: { date: string; classes: string[] }[] };
-export type Tip = { title: string; body: string; photo: number };
+export type Tip = { title: string; title_en: string; body: string; photo: number };
+export type Ending = { end_text: string; end_en: string };
 
 const slide = (s: Partial<Slide> & Pick<Slide, "type">): Slide =>
-  ({ word: "", title: "", right: "", body: "", items: [], info: [], number: 1, photos: [], paper: null, flip: false, ...s });
+  ({ head: "", left: "", right: "", title: "", body: "", names: [], info: [], photos: [], ...s });
 
-/** 1부터 센 번호로 사진을 고른다. 없는 번호나 이미 쓴 사진은 비워 둔다. */
+/** 1부터 센 번호로 사진을 고른다. 없는 번호나 이미 쓴 사진은 빈 글자가 된다. */
 function picker(library: LibraryPhoto[]) {
   const used = new Set<string>();
   const take = (n: number) => {
     const p = library[n - 1]?.path;
-    if (!p || used.has(p)) return null;
+    if (!p || used.has(p)) return "";
     used.add(p);
     return p;
   };
   const any = () => take(library.findIndex((p) => !used.has(p.path)) + 1);
   return { take, any };
 }
-const some = (list: (string | null)[]) => list.filter((p): p is string => !!p);
-const rotate = (papers: string[]) => { let i = 0; return () => papers.length ? papers[i++ % papers.length] : null; };
 
-/** 정보 카드: 표지 → 두 가지씩 묶은 사진 장 ↔ 한 가지를 설명하는 글 장 */
-export function infoSlides(d: { title: string; word: string; tips: Tip[]; cover_photo: number }, library: LibraryPhoto[], papers: string[]): Slide[] {
-  const pick = picker(library), paper = rotate(papers);
-  const cover = pick.take(d.cover_photo);
+function ending(e: Ending, style: Style, photo: string): Slide {
+  return slide({ type: "end", head: "See You in Class", left: e.end_en, title: "이 자리는\n비워 두었어요", body: e.end_text,
+    photos: style === "magazine" ? [photo] : [] });
+}
+
+/** 정보 카드: 표지 → 한 가지씩 → 마지막 장 */
+export function infoSlides(d: { title: string; title_en: string; tips: Tip[]; cover_photo: number }, library: LibraryPhoto[], style: Style, end: Ending): Slide[] {
+  const pick = picker(library), n = d.tips.length;
+  const picked = pick.take(d.cover_photo);
   const chosen = d.tips.map((t) => pick.take(t.photo));
-  const first = cover ?? pick.any();
-  const out = [slide({ type: "cover", title: d.title, right: `${d.tips.length}가지`, photos: some([first]), paper: first ? null : paper() })];
-  for (let i = 0, flip = false; i < d.tips.length;) {
-    const photos = some([chosen[i], chosen[i + 1] ?? null]);
-    const pair = i + 1 < d.tips.length && photos.length > 0 && out[out.length - 1].type !== "split";
-    if (pair) {
-      out.push(slide({ type: "split", word: d.word, items: [d.tips[i].title, d.tips[i + 1].title], number: i + 1, photos, paper: paper(), flip }));
-      flip = !flip;
-      i += 2;
-    } else {
-      out.push(slide({ type: "text", word: d.word, title: d.tips[i].title, body: d.tips[i].body, number: i + 1, paper: paper() }));
-      i += 1;
-    }
-  }
-  return out;
-}
-
-const DAY = 24 * 3600_000;
-const WEEKDAY = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
-const MONTH = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-
-/** 이어진 날짜는 "4 — 5"로 묶고 떨어진 날짜는 줄을 바꾼다 */
-export function dateLines(dates: string[]): string {
-  const groups: number[][] = [];
-  for (const t of dates.map((d) => Date.parse(d)).sort((a, b) => a - b)) {
-    const last = groups[groups.length - 1];
-    if (last && t - last[last.length - 1] === DAY) last.push(t); else groups.push([t]);
-  }
-  const n = (t: number) => new Date(t).getUTCDate();
-  return groups.map((g) => g.length > 1 ? `${n(g[0])} — ${n(g[g.length - 1])}` : `${n(g[0])}`).join("\n");
-}
-
-/** 주간 수업 안내: 표지 → 요일마다 한 장 → 신청 안내 */
-export function weekSlides(brief: Brief, picks: { cover_photo: number; class_photos: number[] }, library: LibraryPhoto[], papers: string[], endText: string): Slide[] {
-  const pick = picker(library), paper = rotate(papers);
-  const days = [...brief.days].sort((a, b) => a.date.localeCompare(b.date));
-  // 수업 사진은 그 수업의 작품으로 읽히므로, 맞는 사진이 없으면 아무 사진이나 채우지 않는다
-  let k = 0;
-  const chosen = days.map((d) => some(d.classes.map(() => pick.take(picks.class_photos[k++] ?? 0))).slice(0, 2));
-  const cover = pick.take(picks.cover_photo) ?? pick.any();
-  const start = new Date(Date.parse(days[0].date));
+  const cover = picked || pick.any();
+  // 전시 벽에서는 표지 그림이 첫 항목까지 이어지므로 그 자리에 다른 사진을 두지 않는다
+  const shared = style !== "magazine" && !!cover;
   return [
-    slide({ type: "week", title: `${MONTH[start.getUTCMonth()]} ${start.getUTCFullYear()}`, right: dateLines(days.map((d) => d.date)),
-      info: brief.info, photos: some([cover]), paper: cover ? null : paper() }),
-    ...days.map((d, i) => slide({ type: "split", word: WEEKDAY[new Date(Date.parse(d.date)).getUTCDay()], items: d.classes,
-      photos: chosen[i], paper: paper(), flip: i % 2 === 1 })),
-    slide({ type: "end", word: "SEE YOU", title: endText, paper: paper() }),
+    slide({ type: "cover", head: d.title_en, left: `${n} Tips`, title: d.title, photos: [cover] }),
+    ...d.tips.map((t, i) => slide({ type: "tip", head: t.title_en, left: `Tip ${i + 1} of ${n}`, title: t.title, body: t.body, photos: shared && i === 0 ? [] : [chosen[i]] })),
+    ending(end, style, pick.any() || cover),
+  ];
+}
+
+const DAY = 24 * 3600_000, KST = 9 * 3600_000;
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const longDate = (d: Date) => `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
+
+/** "January 4 – 7, 2027"처럼 겹치는 달과 해는 한 번만 쓴다 */
+export function dateRange(from: string, to: string): string {
+  const a = new Date(Date.parse(from)), b = new Date(Date.parse(to));
+  if (from === to) return longDate(a);
+  if (a.getUTCFullYear() !== b.getUTCFullYear()) return `${longDate(a)} – ${longDate(b)}`;
+  const end = a.getUTCMonth() === b.getUTCMonth() ? `${b.getUTCDate()}` : `${MONTHS[b.getUTCMonth()]} ${b.getUTCDate()}`;
+  return `${MONTHS[a.getUTCMonth()]} ${a.getUTCDate()} – ${end}, ${b.getUTCFullYear()}`;
+}
+
+const WEEK_LABELS = [
+  { head: "This Week’s Classes", title: "이번 주 수업" },
+  { head: "Next Week’s Classes", title: "다음 주 수업" },
+  { head: "Upcoming Classes", title: "수업 안내" },
+];
+/** 올리는 날을 기준으로 이번 주 수업인지 다음 주 수업인지 정한다. 한 주는 월요일에 시작한다. */
+export function weekLabel(postAt: string, first: string) {
+  const week = (t: number) => Math.floor((t / DAY + 3) / 7); // 1970-01-01은 목요일
+  const ahead = week(Date.parse(first)) - week(Math.floor((Date.parse(postAt) + KST) / DAY) * DAY);
+  return WEEK_LABELS[ahead === 0 ? 0 : ahead === 1 ? 1 : 2];
+}
+/** 올리는 날이 바뀌어 표지의 "이번 주"가 틀리게 되면 고친 장들을, 그대로면 null을 돌려준다. 직접 고친 제목은 두고 나머지만 바꾼다. */
+export function relabel(slides: Slide[], brief: Brief | null, postAt: string): Slide[] | null {
+  if (!brief || !slides.length) return null;
+  const next = weekLabel(postAt, brief.days.map((d) => d.date).sort()[0]), [cover, ...rest] = slides;
+  const swap = (key: "head" | "title") => WEEK_LABELS.some((l) => l[key] === cover[key]) ? next[key] : cover[key];
+  const head = swap("head"), title = swap("title");
+  return head === cover.head && title === cover.title ? null : [{ ...cover, head, title }, ...rest];
+}
+
+/** 주간 수업 안내: 표지 → 요일마다 한 장 → 마지막 장 */
+export function weekSlides(brief: Brief, picks: { cover_photo: number; class_photos: number[] }, library: LibraryPhoto[], style: Style, end: Ending, postAt: string): Slide[] {
+  const pick = picker(library);
+  const days = [...brief.days].sort((a, b) => a.date.localeCompare(b.date));
+  // 이름표가 붙는 사진은 그 수업의 작품으로 읽히므로, 맞는 사진이 없으면 아무 사진이나 채우지 않는다
+  let k = 0;
+  const chosen = days.map((d) => d.classes.map(() => pick.take(picks.class_photos[k++] ?? 0)));
+  // 전시 벽 표지의 그림은 다음 장으로 이어진다. 첫날 수업이 여럿이면 그중 첫 작품을 걸어 이름표를 붙인다.
+  const first = chosen[0][0];
+  const cover = (style !== "magazine" && days[0].classes.length > 1 && first) || pick.take(picks.cover_photo) || pick.any() || first;
+  const names = days.map((d) => DAYS[new Date(Date.parse(d.date)).getUTCDay()]);
+  return [
+    slide({ type: "cover", ...weekLabel(postAt, days[0].date), left: dateRange(days[0].date, days[days.length - 1].date),
+      right: days.length > 4 ? `${days.length} Days` : days.length > 1 ? names.map((n) => n.slice(0, 3)).join(", ") : names[0], info: brief.info.filter(Boolean), photos: [cover] }),
+    ...days.map((d, i) => slide({ type: "day", head: names[i], left: longDate(new Date(Date.parse(d.date))),
+      right: d.classes.length > 1 ? `${d.classes.length} Classes` : "1 Class", names: d.classes, photos: chosen[i] })),
+    ending(end, style, pick.any() || cover),
   ];
 }
 
@@ -94,16 +112,21 @@ export function weekSlides(brief: Brief, picks: { cover_photo: number; class_pho
 export function mergeSlides(saved: Slide[], edits: unknown, allowed: Set<string>): Slide[] {
   if (!Array.isArray(edits)) return saved;
   const text = (v: unknown, old: string, max: number) => typeof v === "string" ? v.slice(0, max) : old;
-  return saved.map((s, i) => {
+  const out = saved.map((s, i) => {
     const e = (edits[i] ?? {}) as Partial<Slide>;
     return {
       ...s,
-      word: text(e.word, s.word, 12), title: text(e.title, s.title, 80), right: text(e.right, s.right, 40), body: text(e.body, s.body, 300),
-      items: s.items.map((v, k) => text(e.items?.[k], v, 60)),
+      head: text(e.head, s.head, 40), left: text(e.left, s.left, 60), right: text(e.right, s.right, 40),
+      title: text(e.title, s.title, 80), body: text(e.body, s.body, 300),
+      names: s.names.map((v, k) => text(e.names?.[k], v, 60)),
       info: s.info.map((v, k) => text(e.info?.[k], v, 120)),
       photos: s.photos.map((p, k) => { const n = e.photos?.[k]; return typeof n === "string" && allowed.has(n) ? n : p; }),
     };
   });
+  // 표지에서 둘째 장으로 이어지는 그림은 한쪽만 바꿔도 같이 바뀐다
+  const lead = saved[0]?.photos[0];
+  if (lead && lead === saved[1]?.photos[0]) out[0].photos[0] = out[1].photos[0] = [out[0], out[1]].map((s) => s.photos[0]).find((p) => p !== lead) ?? lead;
+  return out;
 }
 
 /** 보관함 사진은 카드 전체 크기와 그 절반 크기 두 벌로 둔다. 절반 크기 파일의 이름 */
