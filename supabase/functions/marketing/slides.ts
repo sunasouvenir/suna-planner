@@ -72,17 +72,20 @@ const WEEK_LABELS = [
   { head: "This Week’s Classes", title: "이번 주 수업" },
   { head: "Next Week’s Classes", title: "다음 주 수업" },
   { head: "Upcoming Classes", title: "수업 안내" },
+  { head: "From Our Classes", title: "수업에서\n만든 작품" },
 ];
-/** 올리는 날을 기준으로 이번 주 수업인지 다음 주 수업인지 정한다. 한 주는 월요일에 시작한다. */
-export function weekLabel(postAt: string, first: string) {
+/** 올리는 날을 기준으로 이번 주 수업인지, 다음 주 수업인지, 모두 끝난 수업인지 정한다. 한 주는 월요일에 시작한다. */
+export function weekLabel(postAt: string, first: string, last = first) {
   const week = (t: number) => Math.floor((t / DAY + 3) / 7); // 1970-01-01은 목요일
-  const ahead = week(Date.parse(first)) - week(Math.floor((Date.parse(postAt) + KST) / DAY) * DAY);
+  const today = Math.floor((Date.parse(postAt) + KST) / DAY) * DAY;
+  if (Date.parse(last) < today) return WEEK_LABELS[3];
+  const ahead = week(Date.parse(first)) - week(today);
   return WEEK_LABELS[ahead === 0 ? 0 : ahead === 1 ? 1 : 2];
 }
 /** 올리는 날이 바뀌어 표지의 "이번 주"가 틀리게 되면 고친 장들을, 그대로면 null을 돌려준다. 직접 고친 제목은 두고 나머지만 바꾼다. */
 export function relabel(slides: Slide[], brief: Brief | null, postAt: string): Slide[] | null {
   if (!brief || !slides.length) return null;
-  const next = weekLabel(postAt, brief.days.map((d) => d.date).sort()[0]), [cover, ...rest] = slides;
+  const dates = brief.days.map((d) => d.date).sort(), next = weekLabel(postAt, dates[0], dates[dates.length - 1]), [cover, ...rest] = slides;
   const swap = (key: "head" | "title") => WEEK_LABELS.some((l) => l[key] === cover[key]) ? next[key] : cover[key];
   const head = swap("head"), title = swap("title");
   return head === cover.head && title === cover.title ? null : [{ ...cover, head, title }, ...rest];
@@ -100,8 +103,8 @@ export function weekSlides(brief: Brief, picks: { cover_photo: number; class_pho
   const cover = (style !== "magazine" && days[0].classes.length > 1 && first) || pick.take(picks.cover_photo) || pick.any() || first;
   const names = days.map((d) => DAYS[new Date(Date.parse(d.date)).getUTCDay()]);
   return [
-    slide({ type: "cover", ...weekLabel(postAt, days[0].date), left: dateRange(days[0].date, days[days.length - 1].date),
-      right: days.length > 4 ? `${days.length} Days` : days.length > 1 ? names.map((n) => n.slice(0, 3)).join(", ") : names[0], info: brief.info.filter(Boolean), photos: [cover] }),
+    slide({ type: "cover", ...weekLabel(postAt, days[0].date, days[days.length - 1].date), left: dateRange(days[0].date, days[days.length - 1].date),
+      right: days.length > 4 || new Set(names).size < names.length ? `${days.length} Days` : days.length > 1 ? names.map((n) => n.slice(0, 3)).join(", ") : names[0], info: brief.info.filter(Boolean), photos: [cover] }),
     ...days.map((d, i) => slide({ type: "day", head: names[i], left: longDate(new Date(Date.parse(d.date))),
       right: d.classes.length > 1 ? `${d.classes.length} Classes` : "1 Class", names: d.classes, photos: chosen[i] })),
     ending(end, style, pick.any() || cover),

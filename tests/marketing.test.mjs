@@ -132,6 +132,8 @@ test("날짜 범위와 이번 주·다음 주를 올리는 날에 맞춘다", ()
   assert.equal(weekLabel("2027-01-03T14:59:00Z", "2027-01-04").title, "다음 주 수업"); // 한국 시간 일요일 밤
   assert.equal(weekLabel("2027-01-03T15:00:00Z", "2027-01-04").title, "이번 주 수업"); // 월요일 0시
   assert.equal(weekLabel("2026-12-20T03:00:00Z", "2027-01-04").title, "수업 안내");
+  assert.equal(weekLabel("2027-01-07T10:00:00Z", "2027-01-04", "2027-01-07").title, "이번 주 수업"); // 마지막 수업 날
+  assert.equal(weekLabel("2027-01-07T15:00:00Z", "2027-01-04", "2027-01-07").title, "수업에서\n만든 작품"); // 다음 날 0시
   const s = week({ cover_photo: 1, class_photos: [] });
   assert.equal(relabel(s, WEEK, "2027-01-06T00:00:00Z"), null);
   assert.deepEqual(relabel(s, WEEK, "2027-01-01T00:00:00Z").map((x) => x.head).slice(0, 2), ["Next Week’s Classes", "Monday"]);

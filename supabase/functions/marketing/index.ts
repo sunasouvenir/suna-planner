@@ -217,6 +217,25 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
     await saveImage(bytes, halfSize(path));
     must(await db.from("mk_photos").insert({ path, w, h }).select("id"));
   },
+  /** 클로드가 드라이브 사진을 보관함에 넣을 때 쓰는 한 번짜리 업로드 주소. source(드라이브 파일 id)가 이미 있으면 주지 않는다. */
+  async photoTicket(b) {
+    const source = text(b.source, 200);
+    if (!source) throw new NeedsUser("source를 적어 주세요.");
+    if (must(await db.from("mk_photos").select("id").eq("source", source)).length) return { exists: true };
+    const path = `${crypto.randomUUID()}.jpg`;
+    const [full, half] = await Promise.all([path, halfSize(path)].map(async (p) => must(await files.createSignedUploadUrl(p))!.signedUrl));
+    return { path, full, half };
+  },
+  /** photoTicket의 두 주소에 올린 사진을 보관함에 등록한다 */
+  async photoDone(b) {
+    const path = String(b.path), source = text(b.source, 200);
+    if (!/^[0-9a-f-]{36}\.jpg$/.test(path) || !source) throw new NeedsUser("path와 source를 확인해 주세요.");
+    const [full, half] = await Promise.all([path, halfSize(path)].map(async (p) => jpegSize(new Uint8Array(await must(await files.download(p))!.arrayBuffer()))));
+    if (!full?.w || !half?.w) throw new NeedsUser("JPEG 사진만 올릴 수 있어요.");
+    const at = (v: unknown) => Number.isFinite(v) ? Math.min(Math.max(v as number, 0), 1) : 0.5;
+    must(await db.from("mk_photos").insert({ path, source, w: half.w, h: half.h, label: text(b.label, 80), fx: at(b.fx), fy: at(b.fy),
+      auto: b.auto === true, status: "ready" }).select("id"));
+  },
   async updateLibrary(b) {
     const patch: Any = { status: "ready" };
     if ("label" in b) patch.label = text(b.label, 80);

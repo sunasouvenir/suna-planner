@@ -35,6 +35,17 @@ select status_code, content from net._http_response where id = <요청 번호>;
 3. `post`가 나오면 `instructions`와 `input`을 읽고 `schema` 모양으로 글을 씁니다. `{"action":"submitDraft","id":post.id,"shelf":받은 shelf 그대로,"draft"}`로 냅니다. 틀린 곳이 있으면 어디인지 알려 주므로 고쳐서 다시 냅니다.
 4. 1번으로 돌아갑니다. 낸 글은 서버가 카드로 그리고 예약한 시간에 올립니다.
 
+### 구글 드라이브 사진 넣기
+
+드라이브의 "수나공방 인스타" 폴더에 있는 작품 사진과 강의계획서를 씁니다. 사진은 클로드가 내려받아 직접 보고, 계획서의 수업과 짝을 맞춘 뒤 넣습니다.
+
+1. `select source from mk_photos where source is not null`로 이미 넣은 드라이브 파일 id를 확인하고 빼 둡니다.
+2. 새 사진마다 `{"action":"photoTicket","source":드라이브 파일 id}`를 부르면 한 번만 쓸 수 있는 업로드 주소 두 개(`full`, `half`)가 나옵니다.
+3. `python3 marketing/upload_photo.py 사진.jpg <full> <half> [--crop 왼쪽,위,오른쪽,아래]`로 올립니다. 자를 곳은 0~1 비율로 적고, 작품이 작게 나온 사진의 빈 배경을 덜어낼 때만 씁니다. 네트워크에서 `<프로젝트>.supabase.co`가 허용되어 있어야 합니다.
+4. `{"action":"photoDone","path","source","label","fx","fy","auto"}`로 등록합니다. 얼굴을 알아볼 수 있으면 `auto`는 false입니다.
+
+지난 수업의 날짜로 주간 수업 글을 만들면 표지가 "수업에서 만든 작품"으로 바뀝니다.
+
 "예약이 비면 채우기"를 켜 두면 `toWrite`가 앞으로 7일의 빈 자리도 만들어 줍니다.
 
 ## 설치

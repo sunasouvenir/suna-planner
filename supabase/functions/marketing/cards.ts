@@ -190,6 +190,8 @@ function wallCard(slides: Slide[], i: number, kit: Kit, c: Wall) {
     out += hang(lead, kit, c, { ...at, x: at.x - W });
     x0 = at.rest + (s.type === "tip" ? 84 : 162);
     shared = s.type === "day" && photos[0] === lead;
+    // 그날 수업이 하나면 옆 벽이 비므로 이름을 크게 적는다
+    if (shared && names.length === 1) return out + wallText(names, "", at.rest + 84, c, 60);
     if (shared) {
       out += lines(balance(names[0], LABEL, x0 - L - 36), L, at.y + at.h + 66, LABEL, LABEL_LH, ink);
       names = names.slice(1); photos = photos.slice(1);
