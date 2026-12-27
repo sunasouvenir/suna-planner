@@ -14,7 +14,7 @@ export type Slide = {
   photos: string[];  // day는 names와 같은 순서. 빈 글자는 사진이 없는 자리
 };
 export type LibraryPhoto = { path: string; label: string; w: number; h: number; fx: number; fy: number };
-/** next: 마지막 장에 적을 다음 달 수업. month는 2027-01 형식 */
+/** next: 마지막 장에 넣을 다음 달 수업. month는 2027-01 형식이고, classes가 비면 사진을 넣을 자리만 둔다 */
 export type Brief = { info: string[]; days: { date: string; classes: string[] }[]; next?: { month: string; classes: { name: string; note: string }[] } };
 export type Tip = { title: string; title_en: string; body: string; photo: number };
 export type Ending = { end_text: string; end_en: string };
@@ -102,18 +102,20 @@ export function weekSlides(brief: Brief, picks: { cover_photo: number; class_pho
   const first = chosen[0][0];
   const cover = (style !== "magazine" && days[0].classes.length > 1 && first) || pick.take(picks.cover_photo) || pick.any() || first;
   const names = days.map((d) => DAYS[new Date(Date.parse(d.date)).getUTCDay()]);
+  // 끝난 수업을 모아 보여 주는 글이면 수업 수 대신 몇 번째 수업인지 적는다
+  const recap = Date.parse(days[days.length - 1].date) + DAY - KST <= Date.parse(postAt), weekly = new Set(names).size === 1 && days.length > 1;
   return [
     slide({ type: "cover", ...weekLabel(postAt, days[0].date, days[days.length - 1].date), left: dateRange(days[0].date, days[days.length - 1].date),
-      right: days.length > 4 || new Set(names).size < names.length ? `${days.length} Days` : days.length > 1 ? names.map((n) => n.slice(0, 3)).join(", ") : names[0], info: brief.info.filter(Boolean), photos: [cover] }),
+      right: recap ? "" : days.length > 4 || new Set(names).size < names.length ? `${days.length} Days` : days.length > 1 ? names.map((n) => n.slice(0, 3)).join(", ") : names[0], info: recap && weekly ? [`${days[0].date.slice(0, 4)}, ${days.length}-Week Course`, ...brief.info.filter(Boolean)] : brief.info.filter(Boolean), photos: [cover] }),
     ...days.map((d, i) => slide({ type: "day", head: names[i], left: longDate(new Date(Date.parse(d.date))),
-      right: d.classes.length > 1 ? `${d.classes.length} Classes` : "1 Class", names: d.classes, photos: chosen[i] })),
+      right: recap ? `Class ${i + 1}` : d.classes.length > 1 ? `${d.classes.length} Classes` : "1 Class", names: d.classes, photos: chosen[i] })),
     brief.next ? upcoming(brief.next, style, pick.any() || cover) : ending(end, style, pick.any() || cover),
   ];
 }
 function upcoming({ month, classes }: NonNullable<Brief["next"]>, style: Style, photo: string): Slide {
   const [y, m] = month.split("-").map(Number), name = MONTHS[m - 1];
   return slide({ type: "end", head: `See You in ${name}`, left: `${name} ${y}`, right: name, title: `${m}월 수업`,
-    names: classes.map((c) => c.name), info: classes.map((c) => c.note), photos: style === "magazine" ? [photo] : [] });
+    names: classes.map((c) => c.name), info: classes.map((c) => c.note), photos: [style === "magazine" ? photo : ""] });
 }
 
 /** 화면에서 고친 글과 사진만 받아들인다. 장의 종류와 순서는 바뀌지 않는다. */

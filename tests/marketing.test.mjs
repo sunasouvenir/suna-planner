@@ -232,6 +232,9 @@ test("클로드가 쓴 글은 형식을 확인하고, 틀린 곳을 알려 준�
 });
 
 test("다음 달 수업을 적으면 마지막 장의 흰 캔버스에 들어가고 달 이름이 캔버스 높이에 맞는다", () => {
+  const recap = week({ cover_photo: 0, class_photos: [] }, { at: "2027-01-28T10:00:00Z", brief: { info: [], days: ["07", "14", "21"].map((d) => ({ date: `2027-01-${d}`, classes: ["가"] })), next: { month: "2027-02", classes: [] } } });
+  assert.deepEqual(recap.map((x) => x.right), ["", "Class 1", "Class 2", "Class 3", "February"]);
+  assert.deepEqual([recap[0].info, recap[4].photos], [["2027, 3-Week Course"], [""]]);
   for (let m = 1; m <= 12; m++) {
     const next = { month: `2027-${String(m).padStart(2, "0")}`, classes: [1, 2, 3, 4].map((n) => ({ name: `수업 ${n} 아주 긴 이름의 만들기`, note: `설명 ${n}` })) };
     const s = week({ cover_photo: 0, class_photos: [] }, { brief: { ...WEEK, next } }), i = s.length - 1;

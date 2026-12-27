@@ -124,11 +124,11 @@ const lines = (list: string[], x: number, y: number, size: number, lh: number, s
 /** 이름표의 글씨 크기와 줄. 수업이 하나인 날은 크게 적고, 이름이 모두 한 줄에 들어가는 가장 큰 크기를 고른다. */
 function nameplates(names: string[], rooms: number[], big: boolean) {
   const sizes = big ? [58, 50, 44, 38] : [38, LABEL];
-  const z = sizes.find((v) => names.every((n, i) => width(clean(n), v, LIGHT) <= rooms[i])) ?? sizes[sizes.length - 1];
-  return { z, rows: names.map((n, i) => balance(n, z, rooms[i])) };
+  const z = sizes.find((v) => names.every((n, i) => width(clean(n), v, BOLD) <= rooms[i])) ?? sizes[sizes.length - 1];
+  return { z, rows: names.map((n, i) => balance(n, z, rooms[i], BOLD)) };
 }
 /** 이름은 모든 장에서 같은 높이에, 작품 밑선에 살짝 겹치게 적는다 */
-const plate = (rows: string[], x: number, z: number, c: Wall) => lines(rows, x, BOTTOM + z * 0.5, z, z * 1.3, { fill: c.ink });
+const plate = (rows: string[], x: number, z: number, c: Wall) => lines(rows, x, BOTTOM + z * 0.5, z, z * 1.3, { font: BOLD, fill: c.ink, ls: -1 });
 
 /** 작품의 밑선을 맞춰 한 줄로 걸고 이름표를 붙인다 */
 function gallery(works: { path: string; name: string }[], others: string[], x0: number, kit: Kit, c: Wall, big: boolean) {
@@ -216,11 +216,12 @@ function wallCard(slides: Slide[], i: number, kit: Kit, c: Wall) {
     return out + hang(path, kit, c, f) + lines(title, tx, y + 44, 44, 58, { font: BOLD, ...ink, ls: -1 }) + lines(body, tx, y + title.length * 58 + 22 + 30, 30, 46, ink);
   }
 
-  // 마지막 장: 다음 달 수업을 적은 캔버스와 세로로 세운 영어 달 이름
-  if (s.names.length) {
+  // 마지막 장: 다음 달 수업의 사진이나 이름을 넣는 캔버스와 세로로 세운 영어 달 이름. 둘 다 없으면 비워 둔다.
+  if (s.right) {
     const h = BOTTOM - TOP, f = { x: L, y: TOP, w: 652, h }, dark = { fill: "#1E2B25" }, inner = f.w - 104, step = 150;
-    out += hang("", kit, c, f) + lines(balance(s.title, 50, inner, BOLD).slice(0, 1), f.x + 52, TOP + 100, 50, 66, { font: BOLD, ...dark, ls: -1 });
-    s.names.slice(0, 4).forEach((n, k) => {
+    const path = has(photos[0]) ? photos[0] : "", list = path ? [] : s.names;
+    out += hang(path, kit, c, f) + (list.length ? lines(balance(s.title, 50, inner, BOLD).slice(0, 1), f.x + 52, TOP + 100, 50, 66, { font: BOLD, ...dark, ls: -1 }) : "");
+    list.slice(0, 4).forEach((n, k) => {
       const y = TOP + 212 + k * step, z = [38, 34, 30, 26].find((v) => width(clean(n), v, LIGHT) <= inner) ?? 26;
       out += rect(f.x + 52, y - 56, inner, 1, dark.fill, 0.25) + line(wrap(n, z, inner)[0] ?? "", f.x + 52, y, z, dark) +
         line(wrap(s.info[k] ?? "", 26, inner)[0] ?? "", f.x + 52, y + 44, 26, { ...dark, soft: true });

@@ -151,7 +151,7 @@ function readBrief(v: Any): Brief {
   if (days.some((d: Any) => !/^\d{4}-\d{2}-\d{2}$/.test(d.date) || !Number.isFinite(Date.parse(d.date)))) throw new NeedsUser("수업 날짜를 확인해 주세요.");
   const classes = (Array.isArray(v?.next?.classes) ? v.next.classes : []).slice(0, 4)
     .map((c: Any) => ({ name: text(c?.name, 40).trim(), note: text(c?.note, 40).trim() })).filter((c: Any) => c.name);
-  if (!classes.length) return { info, days };
+  if (!v?.next?.month) return { info, days };
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(v.next.month)) throw new NeedsUser("다음 달을 확인해 주세요.");
   return { info, days, next: { month: v.next.month, classes } };
 }
