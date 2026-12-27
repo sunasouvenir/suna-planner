@@ -26,7 +26,7 @@ test("캡션은 2,200자와 해시태그 5개를 넘지 않는다", () => {
 
 function setup(over = {}, ig = {}) {
   const post = { id: "1", kind: "card", topic: "", note: "", photos: [], scheduled_at: iso(T), status: "ready", resume_status: null,
-    caption: "글", slides: [{}, {}], brief: null, images: ["1.jpg", "2.jpg"], blog: null,
+    caption: "글", slides: [{}, {}], brief: null, images: ["1.jpg", "2.jpg"], blog: null, videos: [], ig_children: [],
     ig_container: null, attempts: 0, lease_until: "", ...over };
   const calls = [];
   const deps = {
@@ -250,11 +250,11 @@ test("다음 달 수업을 적으면 마지막 장의 흰 캔버스에 들어가
 test("특별수업 글은 표지와 영상을 묶어 올리고, 영상 처리가 끝나야 묶는다", async () => {
   const states = ["IN_PROGRESS", "FINISHED", "FINISHED"];
   let children;
-  const x = setup({ kind: "story", images: ["1.jpg"], video: "v.mp4" }, { status: async () => states.shift(), createCarousel: async (ids) => { children = ids; return "box"; } });
+  const x = setup({ kind: "story", images: ["1.jpg"], videos: ["v.mp4"] }, { status: async () => states.shift(), createCarousel: async (ids) => { children = ids; return "box"; } });
   await x.step();
   assert.deepEqual([x.post.status, children], ["published", ["item", "clip"]]);
   assert.ok(x.calls.indexOf("createCarousel") > x.calls.lastIndexOf("createVideo") + 2);
-  const y = setup({ kind: "story", images: ["1.jpg"], video: "v.mp4" }, { status: async () => "ERROR" });
+  const y = setup({ kind: "story", images: ["1.jpg"], videos: ["v.mp4"] }, { status: async () => "ERROR" });
   await y.step();
   assert.deepEqual([y.post.status, y.calls.includes("createCarousel")], ["ready", false]);
 });
@@ -278,4 +278,19 @@ test("특별수업 표지와 회색 노트", () => {
       assert.ok(Math.max(...ys) <= (s.photos[0] ? 650 : 1300) && !svg.includes("NaN"), `${i} ${ys}`);
     });
   }
+});
+
+test("영상 여러 개: 처리가 길어지면 다시 올리지 않고 이어서 기다린다", async () => {
+  let done = false, n = 0, children;
+  const x = setup({ kind: "photo", images: ["1.jpg"], videos: ["a.mp4", "b.mp4", "c.mp4"] }, {
+    createVideo: async () => `v${++n}`, status: async (id) => id === "v3" && !done ? "IN_PROGRESS" : "FINISHED",
+    createCarousel: async (ids) => { children = ids; return "box"; } });
+  await x.step();
+  assert.deepEqual([x.post.status, x.post.ig_children, children], ["ready", ["item", "v1", "v2", "v3"], undefined]);
+  done = true;
+  await x.step();
+  assert.deepEqual([x.post.status, children, n], ["published", ["item", "v1", "v2", "v3"], 3]);
+  const y = setup({ images: ["1.jpg"], videos: ["a.mp4"], ig_children: ["item", "old"] }, { status: async () => "EXPIRED" });
+  await y.step();
+  assert.deepEqual(y.post.ig_children, []);
 });

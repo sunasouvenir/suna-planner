@@ -234,9 +234,10 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
     const [full, half] = await Promise.all([path, halfSize(path)].map(async (p) => must(await files.createSignedUploadUrl(p))!.signedUrl));
     return { path, full, half };
   },
-  /** 자막을 넣은 영상을 올리는 한 번짜리 주소. 나온 path를 createPost의 video에 적는다. */
-  async videoTicket() {
-    const path = `${crypto.randomUUID()}.mp4`;
+  /** 완성된 파일을 그대로 올리는 한 번짜리 주소. 나온 path를 createPost의 photos(jpg)나 videos(mp4)에 적는다. */
+  async fileTicket(b) {
+    if (b.type !== "jpg" && b.type !== "mp4") throw new NeedsUser("type은 jpg나 mp4로 적어 주세요.");
+    const path = `${crypto.randomUUID()}.${b.type}`;
     return { path, url: must(await files.createSignedUploadUrl(path))!.signedUrl };
   },
   /** photoTicket의 두 주소에 올린 사진을 보관함에 등록한다 */
@@ -270,17 +271,29 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
     const photos = (Array.isArray(b.photos) ? b.photos : []).map(String).filter((p: string) => /^[0-9a-f-]{36}\.jpg$/.test(p)).slice(0, 10);
     if (b.kind === "photo" && !photos.length) throw new NeedsUser("사진을 골라 주세요.");
     const kind = ["photo", "week", "story"].includes(b.kind) ? b.kind : "card";
-    const video = kind === "story" ? String(b.video ?? "") : null;
-    if (video !== null && !/^[0-9a-f-]{36}\.mp4$/.test(video)) throw new NeedsUser("영상을 먼저 올려 주세요.");
-    if (video) must(await files.info(video));
+    const videos: string[] = ["photo", "story"].includes(kind) && Array.isArray(b.videos) ? b.videos.map(String) : [];
+    if (videos.some((v) => !/^[0-9a-f-]{36}\.mp4$/.test(v)) || (kind === "story" && videos.length !== 1)) throw new NeedsUser("영상을 먼저 올려 주세요.");
+    if (kind === "photo" && photos.length + videos.length > 10) throw new NeedsUser("한 글에는 열 장까지 넣을 수 있어요.");
+    for (const p of [...(kind === "photo" ? photos : []), ...videos]) {
+      if ((await files.info(p)).error) throw new NeedsUser("아직 올라오지 않은 파일이 있어요.");
+    }
+    // 완성된 글이 함께 오면 클로드가 쓸 차례를 건너뛴다
+    const caption = kind === "photo" ? String(b.caption ?? "").trim() : "";
+    if ([...caption].length > 2200) throw new NeedsUser("인스타 글은 2,200자까지 쓸 수 있어요.");
     const brief = kind === "week" || (kind === "story" && b.brief) ? readBrief(b.brief) : null;
     if (brief && kind === "week") await setSettings({ week_info: brief.info });
     const slot = b.scheduled_at ? null : nextSlot(Date.now(), s.post_days, s.post_time, await scheduledTimes());
     if (!b.scheduled_at && !slot) throw new NeedsUser("빈 예약 자리가 없어요.");
-    must(await db.from("mk_posts").insert({
-      kind, brief, video, style: kind === "story" ? "magazine" : STYLES.includes(b.style) ? b.style : "wall", topic: text(b.topic, 200) || (brief ? `${weekName(brief)} 수업 안내` : ""), note: text(b.note, 2000), photos: kind === "photo" ? photos : [],
+    const row = must(await db.from("mk_posts").insert({
+      kind, brief, videos, ...(caption && { caption, images: photos, status: "ready" }), style: kind === "story" ? "magazine" : STYLES.includes(b.style) ? b.style : "wall", topic: text(b.topic, 200) || (brief ? `${weekName(brief)} 수업 안내` : ""), note: text(b.note, 2000), photos: kind === "photo" ? photos : [],
       scheduled_at: slot ? new Date(slot).toISOString() : when(b.scheduled_at),
-    }).select("id"));
+    }).select("id").single()) as Any;
+    return { id: row.id };
+  },
+  /** 준비된 글 하나를 지금 올린다. 업로드를 멈춰 둔 상태는 그대로이고 다른 글은 올라가지 않는다. */
+  async publishOne(b) {
+    const now = new Date().toISOString();
+    await editPost(b.id, { solo: true, scheduled_at: now, next_try_at: now }, ["ready"]);
   },
   /** 클로드가 할 일을 하나씩 준다. 설명이 없는 사진이 먼저이고, 그다음 아직 쓰지 않은 글이다. */
   async toWrite() {
@@ -345,9 +358,9 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
   },
   async deletePost(b) {
     const rows = must(await db.from("mk_posts").delete().eq("id", String(b.id)).in("status", EDITABLE)
-      .lt("lease_until", new Date().toISOString()).select("photos,images,video")) as Any[];
+      .lt("lease_until", new Date().toISOString()).select("photos,images,videos")) as Any[];
     if (!rows.length) throw new NeedsUser("지금 작업 중이거나 이미 올라간 글이에요. 잠시 뒤 다시 해 주세요.");
-    const paths = [...new Set([...rows[0].photos, ...rows[0].images, rows[0].video])].filter(Boolean) as string[];
+    const paths = [...new Set([...rows[0].photos, ...rows[0].images, ...rows[0].videos])] as string[];
     if (paths.length) await files.remove(paths);
   },
   async blogDone(b) {

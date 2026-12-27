@@ -7,8 +7,8 @@ export type Post = {
   id: string; kind: "photo" | "card" | "week" | "story"; topic: string; note: string; photos: string[]; brief: Brief | null; style: Style;
   scheduled_at: string; status: string; resume_status: string | null; caption: string;
   slides: Slide[]; images: string[]; blog: Blog | null;
-  video: string | null; // 마지막 장에 붙이는 영상
-  ig_container: string | null; attempts: number; lease_until: string;
+  videos: string[]; // 이미지 뒤에 차례로 붙이는 영상
+  ig_children: string[]; ig_container: string | null; attempts: number; lease_until: string;
 };
 export type Settings = {
   brand_name: string; brand_info: string; tone: string; keywords: string; end_text: string; end_en: string;
@@ -88,6 +88,21 @@ async function render(post: Post, settings: Settings, d: Deps) {
   await d.save({ images, status: images.length >= post.slides.length ? "ready" : "rendering", attempts: 0, error: null });
 }
 
+/** 영상은 모두 처리가 끝나야 묶을 수 있다. 한 번에 1분까지만 기다린다. */
+async function waitForVideos(videos: string[], d: Deps) {
+  for (let i = 0, left = videos; ; i++) {
+    const states = await Promise.all(left.map((id) => d.ig.status(id)));
+    if (states.some((s) => s === "ERROR" || s === "EXPIRED")) {
+      await d.save({ ig_children: [], keep_lease: true });
+      throw new Error("인스타그램이 영상을 처리하지 못했어요.");
+    }
+    left = left.filter((_, k) => states[k] !== "FINISHED");
+    if (!left.length) return;
+    if (i >= 12) throw new Error("인스타그램이 아직 영상을 처리하고 있어요.");
+    await d.sleep(5000);
+  }
+}
+
 async function publish(post: Post, d: Deps) {
   if (!post.ig_container && d.now() - Date.parse(post.scheduled_at) > TOO_LATE) {
     throw new NeedsUser("예약 시간이 12시간 넘게 지나서 올리지 않았어요. 시간을 다시 정해 주세요.");
@@ -97,19 +112,18 @@ async function publish(post: Post, d: Deps) {
   let container = post.ig_container;
   if (!container) {
     const urls = post.images.map(d.publicUrl);
-    if (urls.length === 1 && !post.video) {
+    if (urls.length === 1 && !post.videos.length) {
       container = await d.ig.createItem(urls[0], post.caption);
     } else {
-      const children = [];
-      for (const url of urls) children.push(await d.ig.createItem(url, null));
-      if (post.video) {
-        // 영상은 처리가 끝나야 묶을 수 있다
-        const video = await d.ig.createVideo(d.publicUrl(post.video));
-        let state = await d.ig.status(video);
-        for (let i = 0; i < 20 && state === "IN_PROGRESS"; i++) { await d.sleep(5000); state = await d.ig.status(video); }
-        if (state !== "FINISHED") throw new Error("인스타그램이 영상을 처리하지 못했어요.");
-        children.push(video);
+      let children = post.ig_children;
+      if (!children.length) {
+        children = [];
+        for (const url of urls) children.push(await d.ig.createItem(url, null));
+        for (const v of post.videos) children.push(await d.ig.createVideo(d.publicUrl(v)));
+        // 영상 처리가 길어지면 다음 차례에 이어서 기다리도록 번호를 남긴다
+        if (post.videos.length) await d.save({ ig_children: children, keep_lease: true });
       }
+      if (post.videos.length) await waitForVideos(children.slice(urls.length), d);
       container = await d.ig.createCarousel(children, post.caption);
     }
     // 게시 전에 번호를 먼저 저장한다. 중간에 끊겨도 아래에서 이미 올라갔는지 확인할 수 있다.
@@ -126,7 +140,7 @@ async function publish(post: Post, d: Deps) {
     return await d.save({ status: "published", published_at: new Date(d.now()).toISOString(), error: null });
   }
   if (state === "ERROR" || state === "EXPIRED") {
-    await d.save({ ig_container: null, keep_lease: true });
+    await d.save({ ig_container: null, ig_children: [], keep_lease: true });
     throw new Error("인스타그램이 이미지를 처리하지 못했어요.");
   }
   if (state !== "FINISHED") throw new Error("인스타그램이 아직 이미지를 처리하고 있어요.");

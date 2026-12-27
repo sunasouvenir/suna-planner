@@ -50,8 +50,17 @@ select status_code, content from net._http_response where id = <요청 번호>;
 1. "특별수업" 폴더의 사진으로 위와 같이 표지 사진을 넣습니다.
 2. 그날 메모에 있는 사실만으로 자막을 `[[0, 3, "자막"], …]` 모양의 JSON 파일로 적습니다. 메모에 없는 이야기나 아이 이름은 쓰지 않습니다.
 3. `python3 marketing/subtitle_video.py 영상 자막.json 결과.mp4`로 자막을 넣습니다. 아이 목소리나 저작권 있는 음악을 빼야 하면 `--mute`를 붙입니다.
-4. `{"action":"videoTicket"}`으로 받은 주소에 결과 파일을 `content-type: video/mp4`로 PUT 합니다.
-5. `createPost`에 `kind: "story"`, `style: "magazine"`과 받은 영상 경로 `video`를 넣어 글을 만들고, 나머지는 다른 글과 같이 씁니다.
+4. `{"action":"fileTicket","type":"mp4"}`로 받은 주소에 결과 파일을 `content-type: video/mp4`로 PUT 합니다.
+5. `createPost`에 `kind: "story"`, `style: "magazine"`과 받은 영상 경로 `videos: ["….mp4"]`를 넣어 글을 만들고, 나머지는 다른 글과 같이 씁니다.
+
+### 완성된 파일을 그대로 올리기
+
+이미 만든 이미지와 영상은 카드를 새로 그리지 않고 올릴 수 있습니다. 이미지가 먼저, 영상이 그 뒤에 차례로 붙고, 합쳐서 열 장까지입니다.
+
+1. 파일마다 `{"action":"fileTicket","type":"jpg"}`(영상은 `"mp4"`)를 부르고, 받은 `url`에 파일을 PUT 합니다. `content-type`은 `image/jpeg`나 `video/mp4`이고 파일 하나는 50MB까지입니다.
+2. `{"action":"createPost","kind":"photo","photos":["….jpg"],"videos":["….mp4"],"caption":"해시태그까지 넣은 완성된 글"}`을 부르면 글의 `id`가 나옵니다. `caption`을 넣으면 클로드가 쓸 차례를 건너뛰고 바로 준비 상태가 됩니다.
+3. 예약 시간을 기다리지 않고 그 글만 올리려면 `{"action":"publishOne","id"}`를 부릅니다. 전체 업로드를 멈춰 두어도 이 글은 올라가고, 다른 글은 멈춘 그대로입니다. 되돌릴 수 없으므로 올려도 된다는 답을 받은 글에만 씁니다.
+4. `select status, permalink, error from mk_posts where id = …`로 결과를 봅니다. 영상 처리에 몇 분 걸릴 수 있고, 그동안은 1분 작업이 이어서 기다립니다. `publishOne`을 다시 부르지 않습니다.
 
 지난 수업의 날짜로 주간 수업 글을 만들면 표지가 "수업에서 만든 작품"으로 바뀝니다.
 
