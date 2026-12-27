@@ -4,7 +4,7 @@
 // 넘길 때 그림이 위아래로 움직이지 않도록 모든 작품의 밑선을 BOTTOM에 맞춘다.
 // 잡지(magazine): 사진 한 장을 꽉 채우고 제목을 아래에 놓는다.
 // 노트(note): Class Film 표지와 같은 베이지 종이에 글을 크게 쓰고, 그림은 액자 없이 아래쪽에 바닥까지 채운다.
-// 제목은 굵게(영문 Archivo Wide, 한글 Suna Title), 나머지는 얇게(Pretendard Light).
+// 제목은 굵게(영문 Archivo Wide, 한글 Suna Title), 나머지는 얇게(Pretendard Light), 작품 이름은 그 중간(Pretendard SemiBold).
 import { halfSize, type Slide, type Style } from "./slides.ts";
 
 export type Photo = { w: number; h: number; fx: number; fy: number };
@@ -71,10 +71,10 @@ function balance(text: string, size: number, room: number, font = LIGHT) {
   return best;
 }
 
-type TextStyle = { font?: string; anchor?: string; fill?: string; ls?: number; soft?: boolean };
+type TextStyle = { font?: string; weight?: number; anchor?: string; fill?: string; ls?: number; soft?: boolean };
 // 투명도는 fill-opacity로만 준다. opacity를 준 요소가 화면 밖에 있으면 그리는 도구가 멈춘다.
-const line = (s: string, x: number, y: number, size: number, { font = LIGHT, anchor = "start", fill = WHITE, ls = 0, soft = false }: TextStyle = {}) =>
-  `<text x="${Math.round(x)}" y="${Math.round(y)}" font-family="${font}" font-weight="${font === EN ? 800 : font === BOLD ? 700 : 300}" font-size="${size}" text-anchor="${anchor}" fill="${fill}"${soft ? ' fill-opacity=".75"' : ""} letter-spacing="${ls}">${esc(s)}</text>`;
+const line = (s: string, x: number, y: number, size: number, { font = LIGHT, weight = font === EN ? 800 : font === BOLD ? 700 : 300, anchor = "start", fill = WHITE, ls = 0, soft = false }: TextStyle = {}) =>
+  `<text x="${Math.round(x)}" y="${Math.round(y)}" font-family="${font}" font-weight="${weight}" font-size="${size}" text-anchor="${anchor}" fill="${fill}"${soft ? ' fill-opacity=".75"' : ""} letter-spacing="${ls}">${esc(s)}</text>`;
 const rect = (x: number, y: number, w: number, h: number, fill: string, op = 1) =>
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" fill-opacity="${op}"/>`;
 const bear = (href: string, cx: number, bottom: number, w: number) =>
@@ -126,8 +126,8 @@ function nameplates(names: string[], rooms: number[], big: boolean) {
   const z = sizes.find((v) => names.every((n, i) => width(clean(n), v, BOLD) <= rooms[i])) ?? sizes[sizes.length - 1];
   return { z, rows: names.map((n, i) => balance(n, z, rooms[i], BOLD)) };
 }
-/** 이름은 모든 장에서 같은 높이에, 작품 밑선에 살짝 겹치게 적는다 */
-const plate = (rows: string[], x: number, z: number, c: Wall) => lines(rows, x, BOTTOM + z * 0.5, z, z * 1.3, { font: BOLD, fill: c.ink, ls: -1 });
+/** 이름은 모든 장에서 같은 높이에, 작품 밑선에 살짝 겹치게 적는다. 제목보다 얇은 Pretendard SemiBold라서 자리는 넉넉하게 잡힌다. */
+const plate = (rows: string[], x: number, z: number, c: Wall) => lines(rows, x, BOTTOM + z * 0.5, z, z * 1.3, { weight: 600, fill: c.ink, ls: -1 });
 
 /** 작품의 밑선을 맞춰 한 줄로 걸고 이름표를 붙인다 */
 function gallery(works: { path: string; name: string }[], others: string[], x0: number, kit: Kit, c: Wall, big: boolean) {
