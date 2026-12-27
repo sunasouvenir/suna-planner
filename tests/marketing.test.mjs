@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { advance, buildCaption, NeedsUser, nextSlot } from "../supabase/functions/marketing/core.ts";
-import { instagram } from "../supabase/functions/marketing/instagram.ts";
+import { expires, instagram, whoAmI } from "../supabase/functions/marketing/instagram.ts";
 import { slideFiles, slideSvg, wrap } from "../supabase/functions/marketing/cards.ts";
 import { dateRange, infoSlides, jpegSize, mergeSlides, relabel, weekLabel, weekSlides } from "../supabase/functions/marketing/slides.ts";
 
@@ -73,14 +73,27 @@ test("12시간 넘게 밀린 글은 갑자기 올리지 않는다", async () => 
 test("인스타 요청 형식과 만료된 토큰 처리", async () => {
   const seen = [];
   const f = async (url, o) => { seen.push([url, Object.fromEntries(o.body)]); return new Response('{"id":"9"}'); };
-  const ig = instagram("tok", "42", f);
+  const ig = instagram("IGtok", "42", f);
   await ig.createItem("https://x/1.jpg", null);
   await ig.createCarousel(["1", "2"], "글");
   assert.equal(seen[0][0], "https://graph.instagram.com/v27.0/42/media");
-  assert.deepEqual(seen[0][1], { image_url: "https://x/1.jpg", is_carousel_item: "true", access_token: "tok" });
-  assert.deepEqual(seen[1][1], { media_type: "CAROUSEL", children: "1,2", caption: "글", access_token: "tok" });
+  assert.deepEqual(seen[0][1], { image_url: "https://x/1.jpg", is_carousel_item: "true", access_token: "IGtok" });
+  assert.deepEqual(seen[1][1], { media_type: "CAROUSEL", children: "1,2", caption: "글", access_token: "IGtok" });
   const bad = instagram("tok", "42", async () => new Response('{"error":{"code":190}}', { status: 400 }));
   await assert.rejects(bad.publish("1"), NeedsUser);
+});
+
+test("통합 로그인 토큰은 페이스북 주소를 쓰고, 고른 인스타 계정을 찾는다", async () => {
+  const seen = [], reply = (body) => async (url) => { seen.push(url); return new Response(JSON.stringify(body)); };
+  await instagram("EAAtok", "42", reply({ id: "9" })).publish("7");
+  assert.equal(seen[0], "https://graph.facebook.com/v27.0/42/media_publish");
+  assert.deepEqual(await whoAmI("EAAtok", reply({ data: [{ id: "42", username: "suna" }] })), { user_id: "42", username: "suna" });
+  assert.ok(seen[1].startsWith("https://graph.facebook.com/v27.0/me/assigned_instagram_accounts?fields=id%2Cusername&"));
+  await assert.rejects(whoAmI("EAAtok", reply({ data: [] })), NeedsUser);
+  await assert.rejects(whoAmI("EAAtok", reply({ data: [{ id: "1" }, { id: "2" }] })), NeedsUser);
+  assert.deepEqual(await whoAmI("IGtok", reply({ user_id: 42, username: "suna" })), { user_id: "42", username: "suna" });
+  assert.ok(seen.at(-1).startsWith("https://graph.instagram.com/v27.0/me?"));
+  assert.deepEqual([expires("IGtok"), expires("EAAtok")], [true, false]);
 });
 
 const photos = ["a", "b", "c", "d", "e", "f"].map((p) => ({ path: p, label: p, w: 4, h: 3, fx: 0.5, fy: 0.5 }));

@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { advance, NeedsUser, nextSlot, type Post } from "./core.ts";
 import { type Photo, type Picture, slideFiles, slideSvg } from "./cards.ts";
-import { instagram, refreshToken, whoAmI } from "./instagram.ts";
+import { expires, instagram, refreshToken, whoAmI } from "./instagram.ts";
 import { assets, dataUri, tired, toJpeg } from "./render.ts";
 import { type Brief, halfSize, jpegSize, mergeSlides, relabel, STYLES } from "./slides.ts";
 import { describePhoto, type Shelf, writeDraft } from "./writer.ts";
@@ -137,7 +137,7 @@ async function describePending(s: Any) {
 
 /** 60일짜리 토큰을 일주일마다 새로 받아 로그인이 풀리지 않게 한다 */
 async function keepToken(s: Any) {
-  if (!s.ig_token || Date.now() - Date.parse(s.ig_refreshed_at) < 7 * DAY) return;
+  if (!s.ig_token || !expires(s.ig_token) || Date.now() - Date.parse(s.ig_refreshed_at) < 7 * DAY) return;
   // 실패해도 매분 두드리지 않도록 하루 뒤에 다시 시도한다
   await setSettings({ ig_refreshed_at: new Date(Date.now() - 6 * DAY).toISOString() });
   try {
@@ -235,10 +235,10 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
     if (Object.keys(patch).length) await setSettings(patch);
   },
   async connectInstagram(b) {
-    const token = text(b.token, 1000).trim();
+    const token = String(b.token ?? "").trim();
     const me = await whoAmI(token);
     await setSettings({ ig_token: token, ig_user_id: me.user_id, ig_username: me.username, ig_error: null,
-      ig_refreshed_at: new Date().toISOString(), ig_expires_at: new Date(Date.now() + 60 * DAY).toISOString() });
+      ig_refreshed_at: new Date().toISOString(), ig_expires_at: expires(token) ? new Date(Date.now() + 60 * DAY).toISOString() : null });
   },
   async disconnectInstagram() {
     await setSettings({ ig_token: null, ig_user_id: null, ig_username: null, ig_expires_at: null, ig_refreshed_at: null, ig_error: null });

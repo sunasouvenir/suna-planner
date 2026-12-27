@@ -52,6 +52,8 @@
 5. `marketing/index.html`의 `API` 값을 함수 주소로 맞춥니다.
 6. 화면의 설정에서 공방 정보, Claude API 키, 인스타그램 토큰을 넣습니다.
 
+인스타그램 토큰은 두 종류를 모두 받습니다. 새로 만든 Meta 앱은 통합 로그인(Unified Login) 토큰을 주고 `graph.facebook.com`을 쓰며, 구성에서 만료 기간을 따로 정하지 않으면 만료되지 않습니다. 예전 방식(Instagram Login)의 토큰은 `IG`로 시작하고 `graph.instagram.com`을 쓰며, 서버가 자동으로 갱신합니다.
+
 서버 함수의 CPU 제한(2초)은 켜져 있는 동안 그린 카드 전체에 합산됩니다. 그래서 700ms를 넘게 쓴 서버는 카드를 더 그리지 않고 다음 서버에 넘깁니다. 이 값은 `MARKETING_CPU_MS`로 바꿀 수 있습니다.
 
 ## 테스트

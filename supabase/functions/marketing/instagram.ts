@@ -1,8 +1,10 @@
-// Instagram API with Instagram Login (공식 게시 API)
+// 인스타그램 공식 게시 API. Meta 앱을 만든 방식에 따라 토큰과 주소가 다르다.
+// - 통합 로그인(Unified Login, 새 앱의 기본): graph.facebook.com, 기본 설정이면 토큰이 만료되지 않는다
+// - 인스타 로그인(Instagram Login): graph.instagram.com, 토큰이 IG로 시작하고 60일마다 갱신해야 한다
 import { NeedsUser } from "./core.ts";
 
-const BASE = "https://graph.instagram.com";
-const V = `${BASE}/v27.0`;
+export const expires = (token: string) => token.startsWith("IG");
+const api = (token: string) => `https://graph.${expires(token) ? "instagram" : "facebook"}.com/v27.0`;
 
 async function call(url: string, params: Record<string, string>, method = "GET", f = fetch) {
   const body = new URLSearchParams(params);
@@ -20,7 +22,7 @@ async function call(url: string, params: Record<string, string>, method = "GET",
 }
 
 export function instagram(token: string, userId: string, f = fetch) {
-  const access_token = token;
+  const access_token = token, V = api(token);
   return {
     async createItem(image_url: string, caption: string | null) {
       const extra: Record<string, string> = caption === null ? { is_carousel_item: "true" } : { caption };
@@ -43,13 +45,19 @@ export function instagram(token: string, userId: string, f = fetch) {
 }
 
 export async function whoAmI(access_token: string, f = fetch) {
-  const me = await call(`${V}/me`, { fields: "user_id,username", access_token }, "GET", f);
+  if (!expires(access_token)) {
+    const { data } = await call(`${api(access_token)}/me/assigned_instagram_accounts`, { fields: "id,username", access_token }, "GET", f);
+    if (!data?.length) throw new NeedsUser("이 토큰에 연결된 인스타 계정이 없어요. 토큰을 만들 때 공방 계정을 골라 주세요.");
+    if (data.length > 1) throw new NeedsUser("이 토큰에 인스타 계정이 여러 개 들어 있어요. 토큰을 만들 때 공방 계정 하나만 골라 주세요.");
+    return { user_id: String(data[0].id), username: String(data[0].username ?? "") };
+  }
+  const me = await call(`${api(access_token)}/me`, { fields: "user_id,username", access_token }, "GET", f);
   const row = Array.isArray(me.data) ? me.data[0] : me;
   if (!row?.user_id) throw new NeedsUser("이 토큰으로 계정을 찾지 못했어요.");
   return { user_id: String(row.user_id), username: String(row.username ?? "") };
 }
 
 export async function refreshToken(access_token: string, f = fetch) {
-  const r = await call(`${BASE}/refresh_access_token`, { grant_type: "ig_refresh_token", access_token }, "GET", f);
+  const r = await call("https://graph.instagram.com/refresh_access_token", { grant_type: "ig_refresh_token", access_token }, "GET", f);
   return { token: String(r.access_token), expiresIn: Number(r.expires_in) };
 }
