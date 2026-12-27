@@ -4,128 +4,147 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>정원 한 병</title>
-<meta name="claude:search" content="정원 한 병은 미니 정원을 꾸미면 그 정원이 그대로 유리병 속 테라리움이 되는 3D 꾸미기 게임이다. 이끼를 덮고 식물 세 포기와 소품 몇 개를 놓고 물을 주면 리본 곰이 놀러 온다. 완성하면 재료와 만드는 순서가 적힌 설계도가 나온다. Cozy mini garden game that becomes a jar terrarium and a build plan.">
-<meta name="theme-color" content="#2b6144">
+<meta name="claude:search" content="정원 한 병은 미니 정원을 꾸미면 그 정원이 그대로 유리병 속 테라리움이 되는 3D 꾸미기 게임이다. 이끼를 덮고 식물 세 포기와 소품 몇 개를 놓고 물을 주면 리본 곰이 놀러 온다. 완성하면 재료와 만드는 순서가 적힌 설계도가 나온다. 파스텔 톤의 차분한 화면이다. Cozy pastel mini garden game that becomes a jar terrarium and a build plan.">
+<meta name="theme-color" content="#dfd7ea">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Jua&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light;--leaf:#2b6144;--leaf2:#3c7d59;--deep:#1c4631;--paper:#fbfdf2;--ink:#1f3a2b;--soft:#4c6656;--line:#d5e2cd;--pink:#d23a69;--blush:#ffdfe7;--sun:#ffd766;--pop:"Jua","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+:root{color-scheme:light;--ink:#463f50;--dim:#746b7d;--paper:#fffdfd;--line:#ebe3ea;--hush:#f4eef3;--rose:#b0647a;--go:#f2bfca;--plum:#7a6fa3;--pink:#f5dfe3;--sage:#dfe8d9;--lilac:#e5e0f0;--butter:#f7ebc9;
+  --lift:0 10px 34px rgba(92,72,104,.14),0 1px 3px rgba(92,72,104,.08);--ui:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;--soft:"Gowun Dodum","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:#a9d3b0;color:var(--ink);font:16px/1.55 "Gowun Dodum","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden;word-break:keep-all;overflow-wrap:break-word;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
-button,input{font:inherit;color:inherit}
-button{cursor:pointer;border:0;font-family:var(--pop)}
-:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
-h1,h2,h3{font-family:var(--pop);font-weight:400;line-height:1.1;margin:0}
+body{margin:0;background:#ece6ea;color:var(--ink);font:16px/1.6 var(--ui);letter-spacing:-.01em;overflow:hidden;word-break:keep-all;overflow-wrap:break-word;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+button,input{font:inherit;color:inherit;letter-spacing:inherit}
+button{cursor:pointer;border:0;font-weight:500;transition:background-color .18s,transform .18s,box-shadow .18s}
+button:active{transform:scale(.97)}
+:focus-visible{outline:2px solid var(--plum);outline-offset:2px}
+h1,h2,h3{font-weight:600;line-height:1.2;margin:0}
 p{margin:0}
 [hidden]{display:none!important}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline-offset:-4px}
-svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
 
-#title{position:fixed;inset:0;display:flex;align-items:flex-end;pointer-events:none;padding:20px max(20px,env(safe-area-inset-left)) calc(22px + env(safe-area-inset-bottom))}
-#title>div{pointer-events:auto;width:min(430px,100%);background:var(--leaf);color:#fff;border-radius:30px;padding:26px 24px 24px;display:grid;gap:14px;box-shadow:0 10px 0 var(--deep)}
-#title h1{font-size:clamp(46px,13vw,62px);line-height:1}
-#title p{font-size:17px;color:#e5f3dc;text-wrap:balance}
+#title{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;padding:calc(30px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom))}
+#title>*{pointer-events:auto}
+#head{display:grid;gap:10px;justify-items:center;text-align:center;pointer-events:none}
+#title h1{font:400 clamp(44px,13vw,60px)/1.05 var(--soft);letter-spacing:-.04em}
+#title p{font-size:16px;line-height:1.55;color:#665c70;text-wrap:balance}
+#foot{display:grid;gap:10px;width:min(440px,100%);margin:0 auto}
 .pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.pick button{background:var(--paper);color:var(--ink);border-radius:20px;padding:12px 8px 14px;font-size:19px;display:grid;gap:6px;justify-items:center;box-shadow:0 5px 0 #b9cfae}
-.pick svg{width:58px;height:44px;stroke-width:0}
-#resume{background:var(--pink);color:#fff;border-radius:20px;min-height:56px;font-size:20px;box-shadow:0 5px 0 #93224a}
-button:active{transform:translateY(2px)}
-@media(min-width:640px) and (min-aspect-ratio:1/1){#title{align-items:center;padding-left:max(20px,5vw)}#title>div{width:min(430px,44vw)}}
+.pick button{background:var(--paper);border-radius:26px;padding:10px 10px 15px;font-size:17px;line-height:1.35;display:grid;gap:9px;justify-items:center;box-shadow:var(--lift)}
+.pick button span{display:grid;place-items:center;width:100%;height:78px;border-radius:18px;background:var(--pink)}
+.pick button+button span{background:var(--lilac)}
+.pick svg{width:64px;height:64px;stroke-width:0}
+.pick small{display:block;font-size:13px;font-weight:400;color:var(--dim)}
+#resume,.big{background:var(--go);border-radius:999px;min-height:56px;font-size:18px;font-weight:600;padding:0 24px;box-shadow:0 8px 22px rgba(190,120,142,.24)}
+@media(min-width:640px) and (min-aspect-ratio:1/1){#title{justify-content:center;gap:30px;padding-left:max(28px,7vw)}#head{justify-items:start;text-align:left}#title h1{font-size:clamp(52px,7vw,84px)}#title p{font-size:18px}#head,#foot{width:min(400px,40vw);margin:0}}
 
-#top{position:fixed;top:0;left:0;right:0;display:flex;justify-content:flex-end;gap:8px;align-items:flex-start;padding:calc(12px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left));pointer-events:none}
-#top>*{pointer-events:auto}
-.round{width:48px;height:48px;border-radius:50%;background:var(--paper);color:var(--leaf);display:grid;place-items:center;box-shadow:0 3px 0 rgba(28,70,49,.35)}
-.round:disabled{opacity:.45;cursor:default}
-#coach{position:fixed;left:50%;top:calc(72px + env(safe-area-inset-top));transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);background:var(--leaf);color:#fff;border-radius:18px;padding:9px 18px;font-size:16px;text-align:center;pointer-events:none;text-wrap:balance}
+#top{position:fixed;top:calc(12px + env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));display:flex;background:var(--paper);border-radius:999px;padding:3px;box-shadow:var(--lift)}
+.round{width:46px;height:44px;border-radius:999px;background:transparent;display:grid;place-items:center}
+.round:disabled{opacity:.3;cursor:default}
+#coach{position:fixed;left:50%;top:calc(74px + env(safe-area-inset-top));transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);background:rgba(255,253,253,.9);border-radius:999px;padding:9px 20px;font-size:15px;line-height:1.45;text-align:center;pointer-events:none;text-wrap:balance;box-shadow:0 4px 18px rgba(92,72,104,.08)}
+@media(min-width:760px){#coach{top:calc(16px + env(safe-area-inset-top))}}
 
-#dock{position:fixed;left:0;right:0;bottom:0;pointer-events:none}
-#acts{display:flex;gap:10px;align-items:flex-end;padding:0 14px 12px;max-width:1120px;margin:0 auto}
+#dock{position:fixed;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom));max-width:624px;margin:0 auto;padding:0 12px;display:grid;gap:10px;pointer-events:none}
+#acts{display:flex;justify-content:space-between;align-items:stretch;gap:8px}
 #acts>*{pointer-events:auto}
-.tool{display:grid;justify-items:center;align-content:center;width:64px;height:64px;border-radius:22px;background:var(--paper);color:var(--leaf);font-size:14px;box-shadow:0 4px 0 rgba(28,70,49,.4)}
-.tool svg{width:28px;height:28px}
-.tool[aria-pressed=true]{background:var(--sun);color:#533b00}
-#bottle{margin-left:auto;height:60px;border-radius:30px;background:var(--pink);color:#fff;font-size:20px;padding:0 22px 0 18px;display:flex;align-items:center;gap:8px;box-shadow:0 5px 0 #93224a}
-#tray{pointer-events:auto;background:var(--leaf);color:#fff;border-radius:26px 26px 0 0;padding-bottom:env(safe-area-inset-bottom)}
-#tabs{display:flex;gap:4px;padding:8px 14px 0;max-width:580px;margin:0 auto}
-#tabs button{flex:1;min-height:46px;border-radius:16px 16px 0 0;background:transparent;color:#d8ecd3;font-size:18px}
-#tabs button[aria-selected=true]{background:var(--leaf2);color:#fff}
-#cards{background:var(--leaf2);display:grid;grid-template-columns:repeat(4,minmax(0,132px));justify-content:center;gap:8px;padding:12px 14px 14px}
-.card{border-radius:18px;background:var(--paper);color:var(--ink);padding:4px 2px 9px;font-size:clamp(13px,3.7vw,17px);line-height:1.15;display:grid;justify-items:center;align-content:start;gap:2px;box-shadow:0 4px 0 #24543a}
-.card img,.card svg{width:min(76px,100%);height:64px;object-fit:contain;pointer-events:none}
-.card svg{padding:9px;color:#8a5f43}
-.card[aria-pressed=true]{background:var(--sun);box-shadow:0 4px 0 #a97a12}
+.tools{display:flex;background:var(--paper);border-radius:22px;padding:4px;box-shadow:var(--lift)}
+.tool{display:grid;justify-items:center;align-content:center;gap:1px;width:58px;height:52px;border-radius:18px;background:transparent;font-size:13px;line-height:1.3}
+.tool[aria-pressed=true]{background:var(--pink);font-weight:600}
+#bottle{border-radius:22px;background:var(--go);font-size:17px;font-weight:600;padding:0 22px;display:flex;align-items:center;gap:8px;box-shadow:0 8px 22px rgba(190,120,142,.24)}
+#tray{pointer-events:auto;background:var(--paper);border-radius:28px;padding:8px;box-shadow:var(--lift);--tile:var(--pink);--on:#dba7b2}
+#tray[data-tab=plant]{--tile:var(--butter);--on:#dcc48a}
+#tray[data-tab=deco]{--tile:var(--lilac);--on:#b5abd3}
+#tabs{display:flex;gap:2px;background:var(--hush);border-radius:20px;padding:3px}
+#tabs button{flex:1;min-height:44px;border-radius:17px;background:transparent;color:var(--dim);font-size:16px}
+#tabs button[aria-selected=true]{background:var(--paper);color:var(--ink);font-weight:600;box-shadow:0 2px 8px rgba(92,72,104,.1)}
+#tabs small{font-size:13px;font-weight:500;margin-left:6px;color:var(--dim)}
+#cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px 2px 5px}
+.card{background:transparent;padding:0;font-size:14px;line-height:1.3;display:grid;justify-items:center;align-content:start;gap:6px;border-radius:20px}
+.card i{display:grid;place-items:center;width:100%;height:78px;border-radius:20px;background:var(--tile);box-shadow:inset 0 0 0 0 var(--on);transition:box-shadow .18s}
+.card[aria-pressed=true]{font-weight:600}
+.card[aria-pressed=true] i{box-shadow:inset 0 0 0 3px var(--on)}
+.card img{width:min(82px,100%);height:74px;object-fit:contain;pointer-events:none}
+.card svg{width:36px;height:36px;color:#8a6470;pointer-events:none}
 
-#pill{position:fixed;left:0;top:0;display:flex;gap:4px;background:var(--paper);border-radius:26px;padding:5px;box-shadow:0 4px 0 rgba(28,70,49,.4)}
-#pill button{width:46px;height:44px;border-radius:22px;background:transparent;color:var(--leaf);display:grid;place-items:center}
-#pill button:last-child{color:var(--pink)}
-#toast{position:fixed;left:50%;top:calc(68px + env(safe-area-inset-top));transform:translate(-50%,-10px);background:var(--paper);color:var(--ink);border-radius:24px;padding:10px 22px 10px 12px;display:flex;align-items:center;gap:12px;font:20px/1.25 var(--pop);box-shadow:0 6px 0 rgba(28,70,49,.4);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;width:max-content;max-width:calc(100% - 32px)}
+@media(min-width:860px){#dock{max-width:none;padding:0 16px;grid-template-columns:auto minmax(0,560px) auto;justify-content:space-between;align-items:end;gap:14px}#acts{display:contents}#tray{grid-column:2;grid-row:1;width:100%}#bottle{grid-column:3;min-height:60px}}
+
+#pill{position:fixed;left:0;top:0;display:flex;background:var(--paper);border-radius:999px;padding:3px;box-shadow:var(--lift)}
+#pill button{width:46px;height:44px;border-radius:999px;background:transparent;display:grid;place-items:center}
+#pill button:last-child{color:var(--rose)}
+#toast{position:fixed;left:50%;top:calc(74px + env(safe-area-inset-top));transform:translate(-50%,-10px);background:var(--paper);border-radius:26px;padding:12px 24px;display:flex;align-items:center;gap:12px;font-size:17px;font-weight:500;line-height:1.35;box-shadow:var(--lift);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;width:max-content;max-width:calc(100% - 32px)}
 #toast.on{opacity:1;transform:translate(-50%,0)}
-#toast img{width:64px;height:64px;margin:-4px 0}
-#toast img[hidden]+span{padding:6px 0 6px 10px}
-#fog{position:fixed;inset:-10%;background:radial-gradient(circle at 50% 50%,#fff 30%,#eef6ee 70%,#e2efe2);opacity:0;pointer-events:none;transition:opacity .7s}
+#toast img{width:60px;height:60px;margin:-6px 0 -6px -10px;background:var(--pink);border-radius:18px}
+#fog{position:fixed;inset:-10%;background:radial-gradient(circle at 50% 50%,#fffafa 30%,#f6e9ee 70%,#e6deee);opacity:0;pointer-events:none;transition:opacity .7s}
 #fog.on{opacity:1}
-#say{position:fixed;left:50%;bottom:calc(38px + env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;justify-items:center;gap:14px;width:min(560px,calc(100% - 32px))}
-#say p{background:var(--leaf);color:#fff;border-radius:26px;padding:14px 26px;font:24px/1.3 var(--pop);text-align:center;box-shadow:0 5px 0 var(--deep);text-wrap:balance}
-#skip{background:var(--paper);color:var(--leaf);border-radius:22px;min-height:44px;padding:0 20px;font-size:17px}
+#say{position:fixed;left:50%;bottom:calc(34px + env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;justify-items:center;gap:12px;width:min(560px,calc(100% - 32px))}
+#say p{background:var(--paper);border-radius:28px;padding:15px 28px;font:400 21px/1.4 var(--soft);text-align:center;box-shadow:var(--lift);text-wrap:balance}
+#skip{background:transparent;color:var(--ink);border-radius:999px;min-height:44px;padding:0 20px;font-size:15px}
 
-#jar{position:fixed;left:0;right:0;bottom:0;background:var(--leaf);color:#fff;border-radius:28px 28px 0 0;padding:16px max(16px,env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
-#jar>div{max-width:760px;margin:0 auto;display:grid;gap:12px}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.seg{display:flex;background:var(--deep);border-radius:18px;padding:4px;flex:1 1 220px}
-.seg button{flex:1;min-height:44px;border-radius:14px;background:transparent;color:#d8ecd3;font-size:17px;padding:0 8px}
-.seg button[aria-pressed=true]{background:var(--paper);color:var(--ink)}
-.big{flex:1 1 180px;min-height:56px;border-radius:20px;font-size:20px;background:var(--pink);color:#fff;box-shadow:0 5px 0 #93224a;padding:0 16px}
-.plain{min-height:56px;border-radius:20px;font-size:18px;background:var(--paper);color:var(--leaf);padding:0 18px;box-shadow:0 5px 0 #17382a;flex:1 1 104px}
-#jar .plain{white-space:nowrap}
+#jar{position:fixed;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom));max-width:704px;margin:0 auto;padding:0 12px}
+#jar>div{background:var(--paper);border-radius:30px;padding:12px;display:grid;gap:10px;box-shadow:var(--lift)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.seg{display:flex;background:var(--hush);border-radius:20px;padding:3px;flex:1 1 220px}
+.seg button{flex:1;min-height:44px;border-radius:17px;background:transparent;color:var(--dim);font-size:15px;padding:0 8px}
+.seg button[aria-pressed=true]{background:var(--paper);color:var(--ink);font-weight:600;box-shadow:0 2px 8px rgba(92,72,104,.1)}
+.big{flex:1 1 100%}
+.plain{min-height:52px;border-radius:999px;font-size:16px;background:var(--hush);padding:0 18px;flex:1 1 104px;white-space:nowrap}
+@media(min-width:620px){#jar .big{flex:2 1 200px}#jar .plain{min-height:56px}}
 
-dialog{border:0;padding:0;border-radius:28px;background:var(--paper);color:var(--ink);width:min(760px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;-webkit-user-select:text;user-select:text}
-dialog::backdrop{background:rgba(20,48,34,.55)}
-dialog header{position:sticky;top:0;z-index:2;background:var(--leaf);color:#fff;display:flex;align-items:center;gap:12px;padding:14px 14px 14px 22px}
-dialog header h2{font-size:26px;flex:1}
-dialog .x{width:46px;height:46px;border-radius:50%;background:var(--deep);color:#fff;display:grid;place-items:center;flex:none}
-.body{padding:20px 22px 26px;display:grid;gap:22px}
+dialog{border:0;padding:0;border-radius:32px;background:var(--paper);color:var(--ink);width:min(760px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;-webkit-user-select:text;user-select:text;box-shadow:0 24px 80px rgba(70,52,84,.28)}
+dialog::backdrop{background:rgba(96,80,112,.38)}
+dialog header{position:sticky;top:0;z-index:2;background:var(--paper);display:flex;align-items:center;gap:12px;padding:16px 14px 10px 26px}
+dialog header h2{font:400 27px/1.2 var(--soft);letter-spacing:-.03em;flex:1}
+dialog .x{width:44px;height:44px;border-radius:50%;background:var(--hush);display:grid;place-items:center;flex:none}
+.body{padding:10px 26px 28px;display:grid;gap:26px}
+@media(max-width:480px){.body{padding-inline:18px}dialog header{padding-left:20px}}
 #small{width:min(420px,calc(100% - 24px))}
-#small .body{gap:18px;font-size:18px}
-.plan{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+#small .body{gap:16px}
+.plan{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px}
 @media(max-width:620px){.plan{grid-template-columns:minmax(0,1fr)}}
-.plan canvas{width:100%;border-radius:20px;display:block;background:#eef3e2}
-.plan figcaption{font-size:15px;color:var(--soft);margin-top:6px;text-align:center}
+.plan canvas{width:100%;border-radius:26px;display:block;background:#f4ecef}
+.plan figcaption{font-size:14px;color:var(--dim);margin-top:8px;text-align:center}
 figure{margin:0}
-.field{display:flex;align-items:center;gap:10px;font-size:17px}
-.field input{height:48px;border:2px solid var(--line);border-radius:14px;background:#fff;padding:0 12px;font-size:18px;width:84px;text-align:center}
-#name{width:100%;text-align:left;font-family:var(--pop);font-size:22px;flex:1}
-.body h3{font-size:22px;margin-bottom:8px}
+.field{display:flex;align-items:center;gap:10px}
+.field input{height:46px;border:0;border-radius:16px;background:var(--hush);padding:0 12px;font-size:17px;font-weight:500;width:76px;text-align:center}
+#name{width:100%;text-align:left;font-size:18px;height:54px;padding:0 20px;border-radius:20px;flex:1}
+#name::placeholder{color:var(--dim);font-weight:400}
+.body h3{font-size:19px;margin-bottom:6px}
 .list{list-style:none;margin:0;padding:0}
-.list li{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line)}
-.list b{font:400 15px/26px var(--pop);width:26px;height:26px;border-radius:50%;background:var(--pink);color:#fff;text-align:center;align-self:start}
-.list b.s{background:#a7653f}.list b.m{background:var(--leaf2)}
-.list small{display:block;font-size:14px;color:var(--soft)}
-.list span:last-child{font-family:var(--pop);text-align:right}
-.steps label{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer}
-.steps input{width:28px;height:28px;margin:0;accent-color:var(--pink)}
-.steps strong{font:400 19px/1.3 var(--pop);display:block}
-.steps label:has(:checked){opacity:.5}
-.tips{background:var(--blush);border-radius:20px;padding:14px 18px;display:grid;gap:6px;color:#4d1a2b}
-.tips h3{margin:0}
-#shot{width:100%;border-radius:18px;-webkit-touch-callout:default}
-@media(max-height:520px){#coach{display:none}.card img,.card svg{height:44px}}
-@media(max-width:420px){#acts{gap:6px}#bottle{font-size:18px;padding:0 16px}#bottle svg{display:none}.tool{width:56px;height:60px}}
+.list li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line)}
+.list li:last-child{border:0}
+.list b{font:600 14px/26px var(--ui);width:26px;height:26px;border-radius:50%;background:var(--rose);color:#fff;text-align:center;align-self:start}
+.list b.s{background:var(--plum)}.list b.m{background:var(--sage);color:var(--ink)}
+.list small{display:block;font-size:14px;line-height:1.4;color:var(--dim)}
+.list span:last-child{font-weight:500;text-align:right}
+.list span small{font-weight:400}
+.steps label{display:grid;grid-template-columns:26px minmax(0,1fr);gap:14px;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:15px;color:var(--dim)}
+.steps label:last-child{border:0}
+.steps input{appearance:none;-webkit-appearance:none;width:26px;height:26px;margin:0;border-radius:9px;background:var(--hush);box-shadow:inset 0 0 0 1.5px #cdc1d0;cursor:pointer}
+.steps input:checked{box-shadow:none;background:#9db392 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.500l4 4 8-9'/%3E%3C/svg%3E") center/20px no-repeat}
+.steps strong{font-size:17px;font-weight:600;line-height:1.5;color:var(--ink);display:block}
+.steps label:has(:checked) span{opacity:.55}
+.tips{background:var(--butter);border-radius:24px;padding:16px 20px;display:grid;gap:6px;font-size:15px}
+.tips h3{font-size:17px;margin:0}
+#shot{width:100%;border-radius:22px;-webkit-touch-callout:default}
+@media(max-height:560px){#coach{display:none}.card i{height:52px}.card img{height:48px}.pick button span{height:50px}.pick svg{width:46px;height:46px}}
+@media(max-width:420px){#bottle{padding:0 18px}#bottle svg{display:none}.card{font-size:13px}.tool{width:54px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="정원 화면. 화살표 키로 둘러보기"></canvas>
 
-<section id="title"><div>
-  <h1>정원 한 병</h1>
-  <p>내가 꾸민 미니 정원이 그대로 유리 속 테라리움이 돼요.</p>
-  <button id="resume" hidden>꾸미던 정원 이어서 하기</button>
-  <div class="pick">
-    <button data-shape="round"><svg viewBox="0 0 58 44" aria-hidden="true"><ellipse cx="29" cy="28" rx="27" ry="13" fill="#8a5f43"/><ellipse cx="29" cy="22" rx="27" ry="13" fill="#7fae52"/><circle cx="20" cy="17" r="8" fill="#3f8a4c"/><circle cx="37" cy="21" r="5" fill="#ff8fb2"/></svg>둥근 정원</button>
-    <button data-shape="square"><svg viewBox="0 0 58 44" aria-hidden="true"><path d="M2 23l27-13 27 13v6L29 43 2 29z" fill="#8a5f43"/><path d="M2 23l27-13 27 13-27 14z" fill="#7fae52"/><circle cx="22" cy="17" r="8" fill="#3f8a4c"/><circle cx="37" cy="23" r="5" fill="#ff8fb2"/></svg>네모 정원</button>
+<section id="title">
+  <div id="head"><h1>정원 한 병</h1><p>내가 꾸민 미니 정원이 그대로 유리 속 테라리움이 돼요.</p></div>
+  <div id="foot">
+    <button id="resume" hidden>꾸미던 정원 이어서 하기</button>
+    <div class="pick">
+      <button data-shape="round"><span><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M20 15h24v5c7 4 9 9 9 17v9a9 9 0 0 1-9 9H20a9 9 0 0 1-9-9v-9c0-8 2-13 9-17z" fill="#fffafb"/><path d="M12 40c6-6 12 1 20-2s14-3 20 1v7a8 8 0 0 1-8 8H20a8 8 0 0 1-8-8z" fill="#a9bd9f"/><path d="M12 45h40v1a8 8 0 0 1-8 8H20a8 8 0 0 1-8-8z" fill="#c9a698"/><circle cx="25" cy="35" r="6" fill="#dba7b2"/><path d="M39 38c0-7 1-10 6-12 0 6-1 10-6 12zm0 0c0-6-2-9-6-10 0 5 2 9 6 10z" fill="#83a08a"/><rect x="18" y="8" width="28" height="9" rx="3" fill="#e2cab0"/></svg></span><div>둥근 정원<small>유리병, 유리볼</small></div></button>
+      <button data-shape="square"><span><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="9" y="13" width="46" height="42" rx="7" fill="#fffafb"/><path d="M10 41c7-6 13 1 22-2s15-3 22 0v9a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6z" fill="#a9bd9f"/><path d="M10 45h44v3a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6z" fill="#c9a698"/><path d="M20 39c0-8 1-12 7-14 0 7-1 12-7 14zm0 0c0-6-2-10-6-11 0 6 2 10 6 11z" fill="#83a08a"/><path d="M34 31l7-6 7 6v8H34z" fill="#faf1ea"/><path d="M32 32l9-8 9 8z" fill="#dba7b2"/><rect x="8" y="10" width="48" height="6" rx="3" fill="#cfc5e4"/></svg></span><div>네모 정원<small>투명 상자</small></div></button>
+    </div>
   </div>
-</div></section>
+</section>
 
 <nav id="top" hidden>
   <button class="round" id="undo" aria-label="되돌리기" disabled><svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 0 12h-1" transform="translate(0 -3)"/></svg></button>
@@ -135,10 +154,10 @@ figure{margin:0}
 <p id="coach" role="status" hidden></p>
 
 <div id="dock" hidden>
-  <div id="acts">
+  <div id="acts"><div class="tools">
     <button class="tool" id="hand" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3L9 6M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>옮기기</button>
     <button class="tool" id="mist" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/><path d="M9.500 14.500a2.500 2.500 0 0 0 2.500 2.500"/></svg>물주기</button>
-    <button class="tool" id="wipe" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 20h12M5.500 13.500L13 6a2 2 0 0 1 2.800 0l3.200 3.200a2 2 0 0 1 0 2.800L11 20H8.500l-3-3a2.500 2.500 0 0 1 0-3.500zM9.500 9.500l6 6"/></svg>지우기</button>
+    <button class="tool" id="wipe" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 20h12M5.500 13.500L13 6a2 2 0 0 1 2.800 0l3.200 3.200a2 2 0 0 1 0 2.800L11 20H8.500l-3-3a2.500 2.500 0 0 1 0-3.500zM9.500 9.500l6 6"/></svg>지우기</button></div>
     <button id="bottle"><svg viewBox="0 0 24 24"><path d="M8 3h8v3l2.500 3v10a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V9L8 6z"/><path d="M6 15c3-2 4 1 6 0s3-2 6 0"/></svg><span>유리에 담기</span></button>
   </div>
   <div id="tray"><div id="tabs" role="tablist" aria-label="꾸미기 재료"></div><div id="cards"></div></div>
