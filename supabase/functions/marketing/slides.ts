@@ -9,12 +9,13 @@ export type Slide = {
   right: string;     //                    (오른쪽)
   title: string;     // 한글 제목
   body: string;
-  names: string[];   // 그날의 수업 이름
-  info: string[];    // 주간 안내 표지의 시간·가격 칸
+  names: string[];   // 그날의 수업 이름. 마지막 장에서는 다음 달 수업
+  info: string[];    // 주간 안내 표지의 시간·가격 칸. 마지막 장에서는 다음 달 수업마다 한 줄 설명
   photos: string[];  // day는 names와 같은 순서. 빈 글자는 사진이 없는 자리
 };
 export type LibraryPhoto = { path: string; label: string; w: number; h: number; fx: number; fy: number };
-export type Brief = { info: string[]; days: { date: string; classes: string[] }[] };
+/** next: 마지막 장에 적을 다음 달 수업. month는 2027-01 형식 */
+export type Brief = { info: string[]; days: { date: string; classes: string[] }[]; next?: { month: string; classes: { name: string; note: string }[] } };
 export type Tip = { title: string; title_en: string; body: string; photo: number };
 export type Ending = { end_text: string; end_en: string };
 
@@ -72,13 +73,12 @@ const WEEK_LABELS = [
   { head: "This Week’s Classes", title: "이번 주 수업" },
   { head: "Next Week’s Classes", title: "다음 주 수업" },
   { head: "Upcoming Classes", title: "수업 안내" },
-  { head: "From Our Classes", title: "수업에서\n만든 작품" },
 ];
 /** 올리는 날을 기준으로 이번 주 수업인지, 다음 주 수업인지, 모두 끝난 수업인지 정한다. 한 주는 월요일에 시작한다. */
 export function weekLabel(postAt: string, first: string, last = first) {
   const week = (t: number) => Math.floor((t / DAY + 3) / 7); // 1970-01-01은 목요일
   const today = Math.floor((Date.parse(postAt) + KST) / DAY) * DAY;
-  if (Date.parse(last) < today) return WEEK_LABELS[3];
+  if (Date.parse(last) < today) return { head: `${MONTHS[Number(last.slice(5, 7)) - 1]} Stories`, title: `${Number(last.slice(5, 7))}월의 이야기` };
   const ahead = week(Date.parse(first)) - week(today);
   return WEEK_LABELS[ahead === 0 ? 0 : ahead === 1 ? 1 : 2];
 }
@@ -86,7 +86,7 @@ export function weekLabel(postAt: string, first: string, last = first) {
 export function relabel(slides: Slide[], brief: Brief | null, postAt: string): Slide[] | null {
   if (!brief || !slides.length) return null;
   const dates = brief.days.map((d) => d.date).sort(), next = weekLabel(postAt, dates[0], dates[dates.length - 1]), [cover, ...rest] = slides;
-  const swap = (key: "head" | "title") => WEEK_LABELS.some((l) => l[key] === cover[key]) ? next[key] : cover[key];
+  const swap = (key: "head" | "title") => WEEK_LABELS.some((l) => l[key] === cover[key]) || / Stories$|월의 이야기$/.test(cover[key]) ? next[key] : cover[key];
   const head = swap("head"), title = swap("title");
   return head === cover.head && title === cover.title ? null : [{ ...cover, head, title }, ...rest];
 }
@@ -107,8 +107,13 @@ export function weekSlides(brief: Brief, picks: { cover_photo: number; class_pho
       right: days.length > 4 || new Set(names).size < names.length ? `${days.length} Days` : days.length > 1 ? names.map((n) => n.slice(0, 3)).join(", ") : names[0], info: brief.info.filter(Boolean), photos: [cover] }),
     ...days.map((d, i) => slide({ type: "day", head: names[i], left: longDate(new Date(Date.parse(d.date))),
       right: d.classes.length > 1 ? `${d.classes.length} Classes` : "1 Class", names: d.classes, photos: chosen[i] })),
-    ending(end, style, pick.any() || cover),
+    brief.next ? upcoming(brief.next, style, pick.any() || cover) : ending(end, style, pick.any() || cover),
   ];
+}
+function upcoming({ month, classes }: NonNullable<Brief["next"]>, style: Style, photo: string): Slide {
+  const [y, m] = month.split("-").map(Number), name = MONTHS[m - 1];
+  return slide({ type: "end", head: `See You in ${name}`, left: `${name} ${y}`, right: name, title: `${m}월 수업`,
+    names: classes.map((c) => c.name), info: classes.map((c) => c.note), photos: style === "magazine" ? [photo] : [] });
 }
 
 /** 화면에서 고친 글과 사진만 받아들인다. 장의 종류와 순서는 바뀌지 않는다. */

@@ -133,7 +133,8 @@ test("날짜 범위와 이번 주·다음 주를 올리는 날에 맞춘다", ()
   assert.equal(weekLabel("2027-01-03T15:00:00Z", "2027-01-04").title, "이번 주 수업"); // 월요일 0시
   assert.equal(weekLabel("2026-12-20T03:00:00Z", "2027-01-04").title, "수업 안내");
   assert.equal(weekLabel("2027-01-07T10:00:00Z", "2027-01-04", "2027-01-07").title, "이번 주 수업"); // 마지막 수업 날
-  assert.equal(weekLabel("2027-01-07T15:00:00Z", "2027-01-04", "2027-01-07").title, "수업에서\n만든 작품"); // 다음 날 0시
+  assert.equal(weekLabel("2027-01-07T15:00:00Z", "2027-01-04", "2027-01-07").title, "1월의 이야기"); // 다음 날 0시
+  assert.deepEqual(weekLabel("2026-12-28T10:00:00Z", "2026-12-06", "2026-12-27"), { head: "December Stories", title: "12월의 이야기" });
   const s = week({ cover_photo: 1, class_photos: [] });
   assert.equal(relabel(s, WEEK, "2027-01-06T00:00:00Z"), null);
   assert.deepEqual(relabel(s, WEEK, "2027-01-01T00:00:00Z").map((x) => x.head).slice(0, 2), ["Next Week’s Classes", "Monday"]);
@@ -175,9 +176,10 @@ test("수업 수, 사진 비율, 글 길이가 달라도 글씨와 작품이 화
       if (style === "magazine") return;
       const works = box(/<(?:svg|image)(?: href="[a-f]")? x="(-?[\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g, svg.replace(/^<svg[^>]*>/, "")).filter(([, , w]) => w > 0 && w !== 220);
       works.forEach(([x, y, w, h], k) => {
-        assert.ok(y >= 280 && y + h <= 1110 && (x + w <= 1010 || i === 0) && (x >= 70 || i === 1), `${where} 작품 자리: ${[x, y, w, h]}`);
+        assert.ok(y >= 280 && (y + h === 1102 || s.type === "tip" && y + h < 1102) && (x + w <= 1010 || i === 0) && (x >= 70 || i === 1), `${where} 작품 자리: ${[x, y, w, h]}`);
         works.slice(k + 1).forEach(([a, b, c, d]) => assert.ok(x + w <= a || a + c <= x || y + h <= b || b + d <= y, `${where} 작품 겹침`));
-        for (const t of texts) assert.ok(t.x1 <= x || x + w <= t.x0 || t.y1 <= y || y + h <= t.y0, `${where} 글씨가 작품을 가림: ${t.text}`);
+        for (const t of texts) assert.ok(t.x1 <= x || x + w <= t.x0 || t.y1 <= y || y + h <= t.y0 + (s.type === "day" ? 20 : 0), // 이름은 밑선에 살짝 겹친다
+          `${where} 글씨가 작품을 가림: ${t.text}`);
       });
     });
   }
@@ -227,4 +229,17 @@ test("클로드가 쓴 글은 형식을 확인하고, 틀린 곳을 알려 준�
   wrong({ tips: [tip(0), { ...tip(0), body: "가".repeat(81) }] }, "draft.tips[1].body");
   wrong({ tips: [tip(0)] }, "draft.tips");
   wrong({ cover_photo: 1.5 }, "draft.cover_photo");
+});
+
+test("다음 달 수업을 적으면 마지막 장의 흰 캔버스에 들어가고 달 이름이 캔버스 높이에 맞는다", () => {
+  for (let m = 1; m <= 12; m++) {
+    const next = { month: `2027-${String(m).padStart(2, "0")}`, classes: [1, 2, 3, 4].map((n) => ({ name: `수업 ${n} 아주 긴 이름의 만들기`, note: `설명 ${n}` })) };
+    const s = week({ cover_photo: 0, class_photos: [] }, { brief: { ...WEEK, next } }), i = s.length - 1;
+    assert.deepEqual([s[i].title, s[i].names.length], [`${m}월 수업`, 4]);
+    const svg = slideSvg(s, i, "wall", { brand: "", photos: new Map(), picture: () => null, bearWhite: "", bearInk: "" });
+    const [, x, size, name] = svg.match(/translate\((\d+) \d+\) rotate\(90\)"><text[^>]*font-size="(\d+)"[^>]*>([A-Z]+)</);
+    const long = [...name].reduce((n, c) => n + CAPS[c.charCodeAt(0) - 65] / 100, 0) * size;
+    assert.ok(long <= 840 && +x + size * 0.7 <= 1008, `${name} ${long}`);
+    if (name.length > 5) assert.ok(long > 760, `${name} ${long}`);
+  }
 });
