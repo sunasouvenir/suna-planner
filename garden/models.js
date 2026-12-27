@@ -46,7 +46,7 @@ function makeAtlas() {
     for (let i = 0; i < 46; i++) { const y = 20 + R() * 220, x = 30 + R() * 196, L = 14 + R() * 16; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (R() - .5) * L * 2, y + (R() - .5) * L * 2); g.stroke(); }
     outline(m, oval(98, .62, .92));
   };
-  cell(0, fitt('#86ac93', '#a5c6aa', '#fbbccb', 21));
+  cell(0, fitt('#8db19a', '#abc8ae', '#f4bfc6', 21));
   cell(1, fitt('#6f917d', '#8bab92', '#f8f5ec'));
   cell(2, (g, m) => { // 셀라기넬라: 부채꼴 겹잎
     g.fillStyle = grad(g, '#7b9b76', '#9bb68e', '#c9d8ae'); g.fillRect(0, 0, S, S);
@@ -111,7 +111,7 @@ function makeAtlas() {
     g.fillStyle = grad(g, '#b4cbb2', '#c9dac4', '#e1ead8'); g.fillRect(0, 0, S, S);
     for (let i = 0; i < 9; i++) { const x = 44 + i * 21, b = (x - 128) * .45 + (R() - .5) * 40, h = 110 + R() * 130; m.beginPath(); m.moveTo(x - 9, 256); m.quadraticCurveTo(x, 256 - h * .6, x + b, 256 - h); m.quadraticCurveTo(x + 10, 256 - h * .5, x + 9, 256); m.fill(); }
   });
-  cell(12, (g, m) => sprig(g, m, ['#7ea17c', '#a2c19b', '#d2e2c0'], 13, 74, 15));
+  cell(12, (g, m) => sprig(g, m, ['#7c9b80', '#9cb99a', '#c8d8c0'], 13, 74, 15));
   cell(13, (g, m) => sprig(g, m, ['#8a9d86', '#aebfa6', '#eef2ea'], 8, 84, 13, '#f7fbf5'));
   cell(14, (g, m) => { // 이끼 알갱이 결
     g.fillStyle = '#c9c9c9'; g.fillRect(0, 0, S, S);
@@ -126,10 +126,11 @@ function makeAtlas() {
 
 /* ---------- 재질: 살랑임과 유리벽 안쪽으로 눌리기 ---------- */
 const U = { uT: { value: 0 }, uSway: { value: 1 }, uWall: { value: 0 }, uR: { value: 5.2 } }; // uWall 0 없음, 1 원통, 2 네모, 3 유리볼
-function leafy(params, walled = true) {
+const UM = { uWall: { value: 0 }, uR: { value: 5.2 } }; // 이끼만 따로: 정원에서는 받침 안쪽까지만 퍼진다
+function leafy(params, walled = true, own = {}) {
   const m = new THREE.MeshLambertMaterial(params);
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, U, walled ? {} : { uWall: { value: 0 } });
+    Object.assign(s.uniforms, U, walled ? own : { uWall: { value: 0 } });
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); // 잎 뒷면도 밝게
     s.vertexShader = 'attribute float aSway;uniform float uT,uSway,uWall,uR;\n' + s.vertexShader.replace('#include <project_vertex>', `
       vec4 wp = vec4(transformed, 1.0);
@@ -255,7 +256,7 @@ const BUILD = {
       for (let j = 1; j <= 6; j++) for (const s of [-1, 1]) G.leaf({ x: P[j][0], y: P[j][1], z: P[j][2], yaw: yaw + s * 1.25 + j * .5, pitch: .5, bend: .7, len: .34, wid: .22, cell: j > 2 ? CELL.masak : CELL.pumi, seg: 2, tint: j > 4 ? '#ff9db4' : j > 3 ? '#ffd3da' : '#fff' });
     }
   },
-  rock(G, R, s) { stone(G, .85, '#c9c5c5', { y: .42, seed: s + 1, sx: 1.15, sy: .9, moss: .75 }); stone(G, .4, '#bbb7ba', { x: .85, y: .17, z: .35, seed: s + 5, moss: .4 }); },
+  rock(G, R, s) { stone(G, .85, '#c6c8c3', { y: .42, seed: s + 1, sx: 1.15, sy: .9, moss: .75 }); stone(G, .4, '#b8bbb6', { x: .85, y: .17, z: .35, seed: s + 5, moss: .4 }); },
   lava(G, R, s) { stone(G, .72, '#8a5347', { y: .4, seed: s + 2, sx: 1, sy: 1.15, rough: .28, holes: 1 }); stone(G, .36, '#75463e', { x: -.66, y: .18, z: .3, seed: s + 8, rough: .28, holes: 1 }); },
   wood(G) {
     G.tube([[-1.35, .16, .1], [-.7, .24, -.05], [0, .3, .06], [.7, .5, -.02], [1.25, .95, -.12]], .24, .09, '#9b7a5b', 8);
@@ -268,12 +269,12 @@ const BUILD = {
   },
   step(G) { [[-.75, .1, .5, 1], [0, -.12, .56, 2], [.8, .1, .48, 3]].forEach(([x, z, r, s]) => stone(G, r, '#bdb8aa', { x, y: .06, z, sy: .3, sz: .9, seed: s, rough: .1 })); },
   house(G) {
-    G.box(0, .62, 0, 1.5, 1.1, 1.2, '#faf1ea'); G.box(0, .08, 0, 1.7, .2, 1.4, '#cdc1bd');
-    for (const s of [-1, 1]) { G.box(s * .49, 1.52, 0, 1.36, .12, 1.62, '#d79c97', { rz: -s * .785 }); G.box(s * .53, 1.57, 0, 1.3, .06, 1.5, '#e5b3ac', { rz: -s * .785 }); }
-    G.prim(PR.prism, '#faf1ea', { y: 1.42, sx: .86, sy: 1.18, sz: .5, rx: -Math.PI / 2 });
-    G.box(0, .48, .61, .4, .78, .06, '#9db4a2'); G.prim(PR.cyl, '#9db4a2', { y: .87, z: .61, sx: .2, sy: .06, sz: .2, rx: Math.PI / 2 }); G.ball(.12, .48, .66, .035, '#f1dfae');
-    for (const s of [-1, 1]) { G.box(s * .5, .72, .61, .3, .3, .05, '#c4d8e6'); G.box(s * .5, .72, .64, .33, .04, .03, '#fff'); G.box(s * .5, .72, .64, .04, .33, .03, '#fff'); G.box(s * .5, .52, .66, .38, .08, .12, '#8a6248'); for (let i = -1; i < 2; i++) G.ball(s * .5 + i * .11, .6, .68, .06, i ? '#ecbcc6' : '#f3e2b0'); }
-    G.box(.48, 1.95, -.25, .26, .6, .26, '#d9cbc6'); G.box(.48, 2.25, -.25, .34, .1, .34, '#bfaeac');
+    G.box(0, .62, 0, 1.5, 1.1, 1.2, '#f8f6f0'); G.box(0, .08, 0, 1.7, .2, 1.4, '#cfcac1');
+    for (const s of [-1, 1]) { G.box(s * .49, 1.52, 0, 1.36, .12, 1.62, '#b9a596', { rz: -s * .785 }); G.box(s * .53, 1.57, 0, 1.3, .06, 1.5, '#cab8aa', { rz: -s * .785 }); }
+    G.prim(PR.prism, '#f8f6f0', { y: 1.42, sx: .86, sy: 1.18, sz: .5, rx: -Math.PI / 2 });
+    G.box(0, .48, .61, .4, .78, .06, '#8fab9d'); G.prim(PR.cyl, '#8fab9d', { y: .87, z: .61, sx: .2, sy: .06, sz: .2, rx: Math.PI / 2 }); G.ball(.12, .48, .66, .035, '#f1dfae');
+    for (const s of [-1, 1]) { G.box(s * .5, .72, .61, .3, .3, .05, '#cfdfdb'); G.box(s * .5, .72, .64, .33, .04, .03, '#fff'); G.box(s * .5, .72, .64, .04, .33, .03, '#fff'); G.box(s * .5, .52, .66, .38, .08, .12, '#8a6248'); for (let i = -1; i < 2; i++) G.ball(s * .5 + i * .11, .6, .68, .06, i ? '#f3f0e8' : '#e6d9b4'); }
+    G.box(.48, 1.95, -.25, .26, .6, .26, '#d5cfc5'); G.box(.48, 2.25, -.25, .34, .1, .34, '#b9b2a7');
   },
   bench(G) {
     for (let i = 0; i < 3; i++) G.box(0, .5, -.16 + i * .18, 1.5, .07, .15, '#c98d5a'); for (let i = 0; i < 2; i++) G.box(0, .76 + i * .2, -.32 - i * .04, 1.5, .15, .06, '#d79c68', { rx: -.18 });
@@ -285,10 +286,10 @@ const BUILD = {
     for (const s of [-1, 1]) { G.tube(Array.from({ length: 9 }, (_, i) => [x(i / 8), y(i / 8) + .5, s * .47]), .05, .05, '#a5432f', 6); G.tube(Array.from({ length: 9 }, (_, i) => [x(i / 8), y(i / 8) - .06, s * .44]), .06, .06, '#8a5a3a', 6); for (const t of [.06, .35, .65, .94]) G.cyl(x(t), y(t) + .24, s * .47, .055, .6, '#b84d37'); }
   },
   lamp(G) {
-    G.cyl(0, .08, 0, .42, .16, '#b5b1bc'); G.cyl(0, .55, 0, .14, .9, '#cac6cf'); G.cyl(0, 1.02, 0, .36, .12, '#b5b1bc');
-    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) G.box(a * .21, 1.28, b * .21, .07, .42, .07, '#cac6cf'); G.prim(new THREE.ConeGeometry(1, 1, 4), '#9d98a8', { y: 1.66, sx: .56, sy: .36, sz: .56, ry: Math.PI / 4 }); G.ball(0, 1.88, 0, .09, '#cac6cf');
+    G.cyl(0, .08, 0, .42, .16, '#b3b8b3'); G.cyl(0, .55, 0, .14, .9, '#c9cdc8'); G.cyl(0, 1.02, 0, .36, .12, '#b3b8b3');
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) G.box(a * .21, 1.28, b * .21, .07, .42, .07, '#c9cdc8'); G.prim(new THREE.ConeGeometry(1, 1, 4), '#929b96', { y: 1.66, sx: .56, sy: .36, sz: .56, ry: Math.PI / 4 }); G.ball(0, 1.88, 0, .09, '#c9cdc8');
   },
-  shroom(G, R) { [[0, 0, 1], [.5, .22, .62], [-.42, .3, .5]].forEach(([x, z, s], q) => { G.cyl(x, .34 * s, z, .15 * s, .7 * s, '#faf4ee', { g: PR.taper }); G.prim(PR.hemi, '#dd9c98', { x, y: .62 * s, z, sx: .48 * s, sy: .42 * s, sz: .48 * s }); G.cyl(x, .62 * s, z, .47 * s, .03, '#f3e3dc'); for (let i = 0; i < 8; i++) { const a = i * 2.4 + q, e = .35 + (i % 3) * .4; G.ball(x + Math.cos(a) * Math.cos(e) * .47 * s, .62 * s + Math.sin(e) * .41 * s, z + Math.sin(a) * Math.cos(e) * .47 * s, .06 * s, '#fff'); } }); },
+  shroom(G, R) { [[0, 0, 1], [.5, .22, .62], [-.42, .3, .5]].forEach(([x, z, s], q) => { G.cyl(x, .34 * s, z, .15 * s, .7 * s, '#f8f5ee', { g: PR.taper }); G.prim(PR.hemi, '#c9a393', { x, y: .62 * s, z, sx: .48 * s, sy: .42 * s, sz: .48 * s }); G.cyl(x, .62 * s, z, .47 * s, .03, '#efe6db'); for (let i = 0; i < 8; i++) { const a = i * 2.4 + q, e = .35 + (i % 3) * .4; G.ball(x + Math.cos(a) * Math.cos(e) * .47 * s, .62 * s + Math.sin(e) * .41 * s, z + Math.sin(a) * Math.cos(e) * .47 * s, .06 * s, '#fff'); } }); },
   fence(G) { for (let i = 0; i < 6; i++) { const x = -1.1 + i * .44; G.box(x, .42, 0, .2, .78, .07, '#fffaf0'); G.prim(PR.prism, '#fffaf0', { x, y: .86, sx: .115, sy: .07, sz: .115, rx: -Math.PI / 2 }); } for (const y of [.28, .62]) G.box(0, y, -.05, 2.5, .1, .05, '#efe6d4'); },
   // 손님
   snail(G) {
@@ -311,13 +312,13 @@ const BUILD = {
     G.prim(PR.cone, '#5a4537', { y: .5, z: .42, sx: .05, sy: .12, sz: .05, rx: Math.PI / 2 }); G.box(0, .5, -.68, .13, .05, .7, '#8f6b52', { rx: .35 });
   },
   bear(G) { // 수나공방 리본 곰
-    const f = '#fffdf8', k = '#4a4149', p = '#eda9b8'; G.ball(0, .62, -.05, .6, f, { sy: 1.05, sz: .92 }); G.ball(0, 1.5, .04, .52, f, { sy: .92, sx: 1.06 });
+    const f = '#fffdf8', k = '#3d4542', p = '#dcb0b0'; G.ball(0, .62, -.05, .6, f, { sy: 1.05, sz: .92 }); G.ball(0, 1.5, .04, .52, f, { sy: .92, sx: 1.06 });
     for (const s of [-1, 1]) {
-      G.ball(s * .38, 1.94, 0, .19, f); G.ball(s * .385, 1.95, .11, .1, '#f2d3d6', { sz: .7 }); G.ball(s * .17, 1.56, .5, .05, k); for (const d of [0, 1]) G.box(s * .37, 1.45 - d * .08, .465, .11, .02, .02, k, { rz: s * (d ? -.1 : .1), ry: s * .6 });
+      G.ball(s * .38, 1.94, 0, .19, f); G.ball(s * .385, 1.95, .11, .1, '#ecd9d5', { sz: .7 }); G.ball(s * .17, 1.56, .5, .05, k); for (const d of [0, 1]) G.box(s * .37, 1.45 - d * .08, .465, .11, .02, .02, k, { rz: s * (d ? -.1 : .1), ry: s * .6 });
       G.ball(s * .62, .24, .5, .26, f, { sz: 1.75, ry: s * .5 }); const fx = s * .83, fz = .93; G.ball(fx, .24, fz, .14, k, { sz: .3, ry: s * .5, sy: .9 }); for (let i = -1; i < 2; i++) G.ball(fx + i * .1 * Math.cos(s * .5), .43 - Math.abs(i) * .03, fz - .02 - i * s * .05, .042, k, { sz: .5 }); G.ball(s * .22, .5, .52, .16, f, { sy: 1.7, rz: s * .12 });
-      G.ball(s * .4, 1.02, .44, .27, p, { sx: 1.35, sy: .95, sz: .42, rz: s * .3 }); G.ball(s * .36, 1.02, .52, .14, '#d88fa2', { sx: 1.2, sz: .5, sy: .55, rz: s * .3 }); G.ball(s * .2, .74, .53, .13, p, { sy: 1.7, sz: .35, rz: s * .45 });
+      G.ball(s * .4, 1.02, .44, .27, p, { sx: 1.35, sy: .95, sz: .42, rz: s * .3 }); G.ball(s * .36, 1.02, .52, .14, '#c79a9b', { sx: 1.2, sz: .5, sy: .55, rz: s * .3 }); G.ball(s * .2, .74, .53, .13, p, { sy: 1.7, sz: .35, rz: s * .45 });
     }
-    G.ball(0, 1.42, .52, .13, '#fff', { sx: 1.25, sy: .85, sz: .7 }); G.ball(0, 1.47, .61, .06, k, { sx: 1.4 }); G.ball(0, 1.02, .55, .12, '#edbcc6');
+    G.ball(0, 1.42, .52, .13, '#fff', { sx: 1.25, sy: .85, sz: .7 }); G.ball(0, 1.47, .61, .06, k, { sx: 1.4 }); G.ball(0, 1.02, .55, .12, '#e6c2c1');
   },
   butterfly(G) { G.ball(0, 0, 0, .07, '#4a3226', { sz: 3.4 }); for (const s of [-1, 1]) G.tube([[s * .03, .03, .2], [s * .12, .16, .38]], .012, .012, '#4a3226', 4); },
   wing(G) { G.ball(.34, 0, .12, .3, '#ff8fb2', { sy: .04, sx: 1.15 }); G.ball(.27, 0, -.24, .22, '#ffc36b', { sy: .05 }); G.ball(.38, .01, .13, .13, '#fff1f4', { sy: .07 }); },

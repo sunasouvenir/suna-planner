@@ -4,8 +4,7 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const S = { screen: 'title', tab: 'land', tool: null, items: [], met: [], nid: 1, sel: null, cm: 8, name: '', mute: false, seen: {}, night: false };
 const KEY = 'suna-garden-1';
 // 그림으로 저장할 때 쓰는 글꼴과 색 (화면 색은 index.html의 :root)
-const UI = (px, w = 500) => `${w} ${px}px "IBM Plex Sans KR", sans-serif`, SOFT = px => `${px}px "Gowun Dodum", sans-serif`;
-const INK = '#463f50', DIM = '#746b7d', LINE = '#ebe3ea', ROSE = '#b0647a', PLUM = '#7a6fa3';
+const UI = (px, w = 500) => `${w} ${px}px "IBM Plex Sans KR", sans-serif`, INK = '#2f3d38', DIM = '#62716b', LINE = '#e1e9e4', MINT = '#4f7a6c', CLAY = '#83745f';
 if (calm) U.uSway.value = 0;
 
 /* ---------- 재료 칸 ---------- */
@@ -24,12 +23,12 @@ const ICON = {
 };
 const thumbs = {};
 function makeThumbs() {
-  const s = new THREE.Scene(), c = new THREE.PerspectiveCamera(28, 1, .1, 60), D = 168, L = new THREE.DirectionalLight('#fff2e6', 2); L.position.set(3, 6, 5); s.add(new THREE.HemisphereLight('#fdf5fa', '#e6d6d6', 2.1), L);
+  const s = new THREE.Scene(), c = new THREE.PerspectiveCamera(28, 1, .1, 60), D = 168, L = new THREE.DirectionalLight('#fffaf2', 2); L.position.set(3, 6, 5); s.add(new THREE.HemisphereLight('#f8fcfa', '#d3dbd5', 2.1), L);
   renderer.setPixelRatio(1); renderer.setSize(D, D, false); renderer.shadowMap.enabled = false;
   const shoot = (k, obj, back = .02) => { s.add(obj); const b = new THREE.Box3().setFromObject(obj), m = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length() / 2; c.position.copy(m).add(new THREE.Vector3(.42, .5, 1).normalize().multiplyScalar(r / Math.sin(.244) * (KIND[k]?.cat === 'plant' ? .61 : .9))); c.lookAt(m); c.updateMatrixWorld(); renderer.setClearColor(0, 0); renderer.render(s, c); const v = document.createElement('canvas'); v.width = v.height = D; v.getContext('2d').drawImage(canvas, 0, 0); thumbs[k] = v.toDataURL(); s.remove(obj); };
   for (const k of [...TABS.plant[1], ...TABS.deco[1], 'bear']) shoot(k, guestParts(k, new THREE.Mesh(geoOf(k), MAT.thing)));
-  const mound = (top, tuft, n) => { const g = new THREE.Group(), G = new Geo(), R = rng(8); G.ball(0, 0, 0, 1, '#a48a7d', { sy: .3 }); G.ball(0, .06, 0, .97, top, { sy: .3 }); g.add(new THREE.Mesh(G.done(), MAT.thing)); if (tuft) for (let i = 0; i < n; i++) { const a = i * 2.4, r = .92 * Math.sqrt((i + .5) / n), m = new THREE.Mesh(geoOf(tuft, i % 3), MAT.thing); m.position.set(Math.cos(a) * r, .06 + .29 * Math.sqrt(1 - r * r) - .02, Math.sin(a) * r); m.rotation.y = R() * 6; m.scale.setScalar(.75); g.add(m); } return g; };
-  shoot('silk', mound('#8ca882', 'm1', 40)); shoot('cushion', mound('#aec4aa', 'm2', 13)); shoot('white', mound('#f8f0e4'));
+  const mound = (top, tuft, n) => { const g = new THREE.Group(), G = new Geo(), R = rng(8); G.ball(0, 0, 0, 1, '#9b8a7b', { sy: .3 }); G.ball(0, .06, 0, .97, top, { sy: .3 }); g.add(new THREE.Mesh(G.done(), MAT.thing)); if (tuft) for (let i = 0; i < n; i++) { const a = i * 2.4, r = .92 * Math.sqrt((i + .5) / n), m = new THREE.Mesh(geoOf(tuft, i % 3), MAT.thing); m.position.set(Math.cos(a) * r, .06 + .29 * Math.sqrt(1 - r * r) - .02, Math.sin(a) * r); m.rotation.y = R() * 6; m.scale.setScalar(.75); g.add(m); } return g; };
+  shoot('silk', mound('#89a386', 'm1', 40)); shoot('cushion', mound('#aec1ac', 'm2', 13)); shoot('white', mound('#f4f0e6'));
   renderer.shadowMap.enabled = true;
 }
 function guestParts(k, mesh) {
@@ -39,7 +38,7 @@ function guestParts(k, mesh) {
 }
 const tabName = k => TABS[k][0] + (MAX[k] ? `<small>${have(k)}/${MAX[k]}</small>` : '');
 function drawTabs() {
-  $('tray').dataset.tab = S.tab; $('tabs').innerHTML = Object.keys(TABS).map(k => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${tabName(k)}</button>`).join('');
+  $('tabs').innerHTML = Object.keys(TABS).map(k => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${tabName(k)}</button>`).join('');
   $('cards').innerHTML = TABS[S.tab][1].map(k => `<button class="card" data-k="${k}" aria-pressed="${S.tool === k}"><i>${thumbs[k] ? `<img src="${thumbs[k]}" alt="">` : `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`}</i>${(KIND[k] || BRUSH[k]).n}</button>`).join('');
   for (const k of ['hand', 'mist', 'wipe']) $(k).setAttribute('aria-pressed', S.tool === k);
 }
@@ -48,7 +47,7 @@ function setTool(k) { S.tool = k; if (k !== 'hand') select(null); drawTabs(); co
 
 /* ---------- 심은 것들 ---------- */
 const M3 = new Map(); // id → { it, g, pop }
-const dropTex = pano(64, 64, g => { g.fillStyle = '#9fb8da'; g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.moveTo(32, 6); g.bezierCurveTo(46, 24, 52, 32, 52, 41); g.arc(32, 41, 20, 0, Math.PI); g.bezierCurveTo(12, 32, 18, 24, 32, 6); g.fill(); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 4; g.beginPath(); g.arc(32, 41, 11, Math.PI * .55, Math.PI * .95); g.stroke(); });
+const dropTex = pano(64, 64, g => { g.fillStyle = '#8fb5ae'; g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.moveTo(32, 6); g.bezierCurveTo(46, 24, 52, 32, 52, 41); g.arc(32, 41, 20, 0, Math.PI); g.bezierCurveTo(12, 32, 18, 24, 32, 6); g.fill(); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 4; g.beginPath(); g.arc(32, 41, 11, Math.PI * .55, Math.PI * .95); g.stroke(); });
 const dropMat = new THREE.SpriteMaterial({ map: dropTex, depthTest: false });
 const full = it => it.s * (.5 + .5 * it.g);
 function show(it, pop) {
@@ -151,7 +150,7 @@ const cosy = () => stat.plants >= 2 && !stat.dry && stat.moss >= .2; // 곰이 �
 function greet() {
   if (S.screen !== 'garden' || stroke || S.met.includes('bear') || !cosy()) return;
   S.met.push('bear'); const [x, z] = spot((x, z) => z * .5 - Math.abs(x) * .2, 1.3); add('bear', x, z, { r: cam.th, s: KIND.bear.mini });
-  puff(x, heightAt(x, z) + .5, z, ['#fff', '#f3dfa8', '#eab8c4'], 26, { v: 2 }); chord(); toast('리본 곰이 놀러 왔어요', 'bear', 3200);
+  puff(x, heightAt(x, z) + .5, z, ['#fff', '#f1ead2', '#cfe3d8'], 26, { v: 2 }); chord(); toast('리본 곰이 놀러 왔어요', 'bear', 3200);
 }
 const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 44032; return w + (c >= 0 && c % 28 ? a : b); };
 function badge() { $('sound').querySelector('.on').style.display = S.mute ? 'none' : ''; $('sound').querySelector('.off').style.display = S.mute ? '' : 'none'; $('sound').setAttribute('aria-label', S.mute ? '소리 켜기' : '소리 끄기'); }
@@ -189,7 +188,7 @@ canvas.addEventListener('pointerdown', e => {
   const o = orbit = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, tap: true };
   if (S.screen !== 'garden' || e.button === 2) { o.tap = false; return; }
   const h = hit(e.clientX, e.clientY);
-  if (S.tool === 'wipe') { const it = pick(e.clientX, e.clientY); if (it) { orbit = null; snap(); puff(it.x, heightAt(it.x, it.z) + .3, it.z, '#a98f80', 14); note(300, .14, .09, 'sine', 0, 170); remove(it.id); return; } }
+  if (S.tool === 'wipe') { const it = pick(e.clientX, e.clientY); if (it) { orbit = null; snap(); puff(it.x, heightAt(it.x, it.z) + .3, it.z, '#a39182', 14); note(300, .14, .09, 'sine', 0, 170); remove(it.id); return; } }
   if (brushing() && h) { orbit = null; snap(); stroke = { ...h, px: e.clientX, py: e.clientY, moved: 0, mode: S.tool }; hover = h; return; }
   if (S.tool === 'hand') { const it = pick(e.clientX, e.clientY); if (it) { orbit = null; select(it.id); snap(); stroke = { mode: 'move', it, px: e.clientX, py: e.clientY, moved: 0, ox: h ? it.x - h.x : 0, oz: h ? it.z - h.z : 0 }; coach(); } }
 });
@@ -206,7 +205,7 @@ canvas.addEventListener('pointermove', e => {
 function turn(dx, dy) { cam.th -= dx * .0062; cam.ph = clamp(cam.ph - dy * .005, .12, S.screen === 'garden' ? 1.4 : 1.52); S.spin = 0; }
 const up = e => {
   if (!ptr.delete(e.pointerId)) return; if (ptr.size < 2) pinch = null;
-  if (stroke) { if (stroke.mode === 'move' && stroke.moved <= 6) { past.pop(); $('undo').disabled = !past.length; } else { if (stroke.mode === 'move') { plink(); puff(stroke.it.x, heightAt(stroke.it.x, stroke.it.z) + .1, stroke.it.z, '#a98f80', 8); } dirty(); } const m = stroke.mode; if (BRUSH[m]) { if (m === 'up' || m === 'down') S.seen.hill = 1; if (isMoss(BRUSH[m].p)) S.seen.moss = S.seen.hill = 1; } stroke = null; count(); coach(); }
+  if (stroke) { if (stroke.mode === 'move' && stroke.moved <= 6) { past.pop(); $('undo').disabled = !past.length; } else { if (stroke.mode === 'move') { plink(); puff(stroke.it.x, heightAt(stroke.it.x, stroke.it.z) + .1, stroke.it.z, '#a39182', 8); } dirty(); } const m = stroke.mode; if (BRUSH[m]) { if (m === 'up' || m === 'down') S.seen.hill = 1; if (isMoss(BRUSH[m].p)) S.seen.moss = S.seen.hill = 1; } stroke = null; count(); coach(); }
   else if (orbit && orbit.tap && e.type === 'pointerup' && S.screen === 'garden') tap(e.clientX, e.clientY);
   if (!ptr.size) orbit = null; if (e.pointerType !== 'mouse') hover = null;
 };
@@ -217,21 +216,21 @@ function tap(x, y) {
   const k = S.tool, K = KIND[k], h = hit(x, y); if (!K || !h) return; const big = K.mini || 1, [a, b] = clampIn(h.x, h.z, K.rad * .6 * big);
   if (have(K.cat) >= MAX[K.cat]) { note(240, .12, .08); return toast(K.cat === 'plant' ? `미니 정원에는 식물 ${MAX.plant}포기까지 심어요` : `미니 정원에는 소품 ${MAX.deco}개까지 놓아요`); }
   if (K.cat === 'plant' && S.items.some(i => KIND[i.k].cat === 'plant' && Math.hypot(i.x - a, i.z - b) < 1.5)) { note(240, .12, .08); return toast('너무 가까워요. 조금 떨어뜨려 심어 주세요'); }
-  snap(); add(k, a, b, { s: big * (.96 + Math.random() * .08), r: K.cat === 'plant' ? Math.random() * TAU : cam.th }); puff(a, heightAt(a, b) + .1, b, ['#a98f80', '#8d7266', '#c3ab9c'], 14); plink(); if (K.cat === 'plant') S.seen.plant = S.seen.moss = S.seen.hill = 1; count(); coach();
+  snap(); add(k, a, b, { s: big * (.96 + Math.random() * .08), r: K.cat === 'plant' ? Math.random() * TAU : cam.th }); puff(a, heightAt(a, b) + .1, b, ['#a39182', '#867567', '#bfb0a1'], 14); plink(); if (K.cat === 'plant') S.seen.plant = S.seen.moss = S.seen.hill = 1; count(); coach();
 }
 function paintNow(moved) {
   if (!stroke) return; const m = stroke.mode, B = BRUSH[m]; if (!B || B.p === undefined) return; let x0 = stroke.lx ?? stroke.x, z0 = stroke.lz ?? stroke.z; const n = Math.max(1, Math.ceil(Math.hypot(stroke.x - x0, stroke.z - z0) / .25)); let any = false; for (let i = 1; i <= n; i++) any = dab(mix(x0, stroke.x, i / n), mix(z0, stroke.z, i / n), B.p, B.p === 0 ? 1 : .85) || any; stroke.lx = stroke.x; stroke.lz = stroke.z; if (any) { hiss(.14, .035, B.p >= 5 ? 5200 : 2200); if (isMoss(B.p) && Math.random() < .3) puff(stroke.x, heightAt(stroke.x, stroke.z) + .1, stroke.z, ['#9ccf6a', '#77b34d'], 2, { s: .05 }); }
 }
 function liveStroke(dt) {
   if (!stroke || stroke.mode === 'move') return; const m = stroke.mode, { x, z } = stroke;
-  if (m === 'mist') { const y = heightAt(x, z); hiss(.22, .06, 4600); puff(x, y + 2.6, z, ['#e4ecf6', '#bfd2e8', '#fff'], 4, { w: 1.7, sp: .15, vy: -1.5, g: 7, s: .05, d: 1.5 }); for (const it of S.items) if (it.g < 1 && Math.hypot(it.x - x, it.z - z) < 1.35) { it.g = Math.min(1, it.g + dt * 1.5); if (it.g >= 1) { S.seen.water = 1; plink(); puff(it.x, heightAt(it.x, it.z) + KIND[it.k].h * .7, it.z, ['#fff', '#cddcc0', '#ffe48a'], 12, { v: 1.2, s: .06 }); } } }
+  if (m === 'mist') { const y = heightAt(x, z); hiss(.22, .06, 4600); puff(x, y + 2.6, z, ['#eaf4f1', '#c4dcd8', '#fff'], 4, { w: 1.7, sp: .15, vy: -1.5, g: 7, s: .05, d: 1.5 }); for (const it of S.items) if (it.g < 1 && Math.hypot(it.x - x, it.z - z) < 1.35) { it.g = Math.min(1, it.g + dt * 1.5); if (it.g >= 1) { S.seen.water = 1; plink(); puff(it.x, heightAt(it.x, it.z) + KIND[it.k].h * .7, it.z, ['#fff', '#c9dbc9', '#ffe48a'], 12, { v: 1.2, s: .06 }); } } }
   else if (m === 'up' || m === 'down' || m === 'flat') { mold(x, z, m, dt * 1.15); buildLand(); tuftBusy = true; hiss(.2, .04, 700); }
   else { paintNow(); if (m === 'wipe') { mold(x, z, 'zero', dt * 2.4); buildLand(); tuftBusy = true; } }
 }
 const ringG = new THREE.BufferGeometry(); ringG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(64 * 3), 3)); const ringM = new THREE.LineLoop(ringG, new THREE.LineBasicMaterial({ color: '#fff', depthTest: false, transparent: true })); ringM.renderOrder = 15; ringM.frustumCulled = false; scene.add(ringM);
 function liveRing() {
   let c = null, r = .6; const it = S.sel && S.items.find(i => i.id === S.sel); if (it) { c = it; r = KIND[it.k].rad * full(it) * .95; } else if (hover && S.tool && S.tool !== 'hand') { c = hover; r = placing() ? KIND[S.tool].rad * (KIND[S.tool].mini || 1) * .9 : S.tool === 'mist' ? 1.3 : BRUSH[S.tool].p === undefined ? 1.2 : .85; }
-  ringM.visible = S.screen === 'garden' && !!c; if (!ringM.visible) return; ringM.material.color.set(it ? '#c97f93' : '#ffffff'); const a = ringG.attributes.position; for (let i = 0; i < 64; i++) { const [x, z] = clampIn(c.x + Math.cos(i / 64 * TAU) * r, c.z + Math.sin(i / 64 * TAU) * r, 0); a.setXYZ(i, x, heightAt(x, z) + .07, z); } a.needsUpdate = true;
+  ringM.visible = S.screen === 'garden' && !!c; if (!ringM.visible) return; ringM.material.color.set(it ? '#6f9c8b' : '#ffffff'); const a = ringG.attributes.position; for (let i = 0; i < 64; i++) { const [x, z] = clampIn(c.x + Math.cos(i / 64 * TAU) * r, c.z + Math.sin(i / 64 * TAU) * r, 0); a.setXYZ(i, x, heightAt(x, z) + .07, z); } a.needsUpdate = true;
   if (it) { A3.set(it.x, heightAt(it.x, it.z) + KIND[it.k].h * full(it) + .5, it.z).project(camera); const e = $('pill'), w = e.offsetWidth; e.style.transform = `translate(${clamp((A3.x + 1) / 2 * view.w - w / 2, 8, view.w - w - 8)}px,${clamp((1 - A3.y) / 2 * view.h - 62, 126, view.h - 90)}px)`; }
 }
 
@@ -244,21 +243,21 @@ const drop = t => { const n = 7.56, d = 2.75; if (t < 1 / d) return n * t * t; i
 function pose(w) { cam.goal = w; if (calm) { Object.assign(cam, w); cam.goal = null; } }
 const jarPose = () => { const c = W.vessel === 'jar' || W.vessel === 'cube'; return { th: cam.th, ph: 1.28, d: fitD(W.shape === 'square' ? 8.5 : 6.9, W.shape === 'square' ? 7.4 : c ? 6.8 : 6.2), tx: 0, ty: c ? (W.vessel === 'jar' ? 1.9 : 1.3) : 1.1, tz: 0 }; };
 const gardenPose = () => ({ th: cam.th, ph: .98, d: fitD(W.shape === 'square' ? 6.9 : 6.1, 6), tx: 0, ty: .4, tz: 0 });
-const wall = on => { U.uWall.value = on ? { jar: 1, cube: 2, tank: 2, bowl: 3 }[W.vessel] : 0; };
+const wall = on => { const v = { jar: 1, cube: 2, tank: 2, bowl: 3 }[W.vessel]; U.uWall.value = on ? v : 0; UM.uWall.value = on ? v : W.shape === 'round' ? 1 : 2; UM.uR.value = on ? 5.2 : 4.96; };
 async function bottle() {
-  document.fonts?.load(UI(24, 600), '정원을 담을 준비를 해요하이드로볼을 깔아 물이 고일 자리를 만들어요마사토를 얇게 덮어요꾸민 그대로 내려앉아요유리를 씌워요뿌리고 뚜껑닫아요촉촉하게').catch(() => { });
+  document.fonts?.load(UI(24, 600), '정원을 담을 준비를 해요하이드로볼을 깔아 물이 고일 자리를 만들어요마사토를 얇게 덮어요꾸민 정원이 그대로 내려앉아요유리를 씌워요뿌리고 뚜껑닫아요촉촉하게').catch(() => { });
   count(); if (!S.items.length && stat.moss < .05) return toast('이끼나 식물을 먼저 심어 주세요');
   S.seen.jar = 1; select(null); setTool(null); go('moving'); fast = calm; $('say').hidden = false; $('say').querySelector('button').hidden = false; say('정원을 담을 준비를 해요'); $('fog').classList.add('on'); hiss(.9, .08); await tween(.8, () => { });
   buildSkirt(); buildLayers(); buildGlass(); pourLayers(0, 0); setPlace('table'); logs.visible = false; garden.position.y = 9.5; glassG.visible = false; layersG.visible = true; lid.visible = false;
-  view.pad = 120; view.top = 0; const p = jarPose(); Object.assign(cam, { ...p, th: .55, ph: 1.12, d: p.d * 1.12, ty: 1.2, goal: null }); $('fog').classList.remove('on'); await tween(.4, () => { });
+  view.pad = 120; view.top = view.side = 0; const p = jarPose(); settle(); Object.assign(cam, { ...p, th: .55, ph: 1.12, d: p.d * 1.12, ty: 1.2, goal: null }); $('fog').classList.remove('on'); await tween(.4, () => { });
   say('하이드로볼을 깔아 물이 고일 자리를 만들어요'); let k = 0; await tween(2.1, t => { pourLayers(t, 0); if (t > k) { k += .09; note(300 + Math.random() * 260, .07, .05, 'triangle'); } }, t => t);
   say('마사토를 얇게 덮어요'); hiss(.8, .06, 5200); await tween(1.6, t => pourLayers(1, t), t => t);
   say('꾸민 정원이 그대로 내려앉아요'); await tween(1.7, t => { garden.position.y = 9.5 * (1 - t); cam.th = .55 - t * .25; }, drop); note(120, .3, .2, 'sine', 0, 60);
   say('유리를 씌워요'); glassG.visible = true; await tween(1.6, t => { glassG.position.y = 14 * (1 - t); if (t > .75) wall(true); }); wall(true); note(1568, 1.2, .07); note(2349, 1.4, .05, 'sine', .05);
   say(lidded(W.vessel) ? '물을 뿌리고 뚜껑을 닫아요' : '물을 뿌려 촉촉하게 해요');
-  const G0 = S.items.map(i => i.g); await tween(1.5, t => { if (Math.random() < .7) puff(0, 6, 0, ['#e4ecf6', '#bfd2e8', '#fff'], 5, { w: 7, sp: .1, vy: -1, g: 5, s: .06, d: .9 }); hiss(.25, .05, 4600); S.items.forEach((i, q) => i.g = Math.max(i.g, mix(G0[q], 1, t))); }, t => t);
+  const G0 = S.items.map(i => i.g); await tween(1.5, t => { if (Math.random() < .7) puff(0, 6, 0, ['#eaf4f1', '#c4dcd8', '#fff'], 5, { w: 7, sp: .1, vy: -1, g: 5, s: .06, d: .9 }); hiss(.25, .05, 4600); S.items.forEach((i, q) => i.g = Math.max(i.g, mix(G0[q], 1, t))); }, t => t);
   S.items.forEach(i => i.g = 1); if (lidded(W.vessel)) { lid.visible = true; await tween(.9, t => lid.position.y = 6 * (1 - t), drop); note(190, .2, .16, 'sine', 0, 90); }
-  fast = false; $('say').hidden = true; chord(); enterJar(true); puff(0, 5, 0, ['#f3dfa8', '#eab8c4', '#fff', '#cddcc0'], 60, { w: 8, v: 3, s: .09, d: .8, g: 3 });
+  fast = false; $('say').hidden = true; chord(); enterJar(true); puff(0, 5, 0, ['#f1ead2', '#cfe3d8', '#fff', '#c9dbc9'], 60, { w: 8, v: 3, s: .09, d: .8, g: 3 });
 }
 function enterJar(done) {
   go('jar'); if (!done) { buildSkirt(); buildLayers(); buildGlass(); lid.position.y = glassG.position.y = garden.position.y = 0; lid.visible = true; }
@@ -266,16 +265,22 @@ function enterJar(done) {
 }
 function drawVessels() { $('vessels').innerHTML = (W.shape === 'round' ? [['jar', '뚜껑 유리병'], ['bowl', '열린 유리볼']] : [['cube', '투명 큐브'], ['tank', '열린 상자']]).map(([k, n]) => `<button data-v="${k}" aria-pressed="${W.vessel === k}">${n}</button>`).join(''); }
 function enterGarden() {
-  go('garden'); night(0); setPlace('meadow'); meadow.position.y = garden.position.y = 0; logs.visible = true; glassG.visible = layersG.visible = false; wall(false); measure(); S.spin = 0; if (!S.tool) setTool('up'); drawTabs(); count(); coach(); badge(); pose({ ...gardenPose(), th: clamp(Math.atan2(Math.sin(cam.th), Math.cos(cam.th)), -.16, .16) });
+  go('garden'); night(0); setPlace('garden'); garden.position.y = 0; logs.visible = true; glassG.visible = layersG.visible = false; wall(false); measure(); S.spin = 0; if (!S.tool) setTool('up'); drawTabs(); count(); coach(); badge(); pose({ ...gardenPose(), th: clamp(Math.atan2(Math.sin(cam.th), Math.cos(cam.th)), -.16, .16) });
 }
 function go(s) { S.screen = s; $('title').hidden = s !== 'title'; $('top').hidden = $('dock').hidden = s !== 'garden'; $('jar').hidden = s !== 'jar'; if (s !== 'garden') { $('coach').hidden = true; hover = null; stroke = null; } }
-function measure() { resize(); const up = S.screen === 'title' && !sideways(); view.top = up ? $('head').getBoundingClientRect().bottom : S.screen === 'garden' ? 34 : 0; view.pad = S.screen === 'garden' ? $('dock').offsetHeight + 20 : S.screen === 'jar' ? $('jar').offsetHeight + 12 : up ? $('foot').offsetHeight + 34 : 0; }
+function measure() { // 판이 가리는 자리를 재서 정원을 남은 자리 가운데에 둔다
+  resize(); const wide = sideways(), q = S.screen, box = $({ garden: 'dock', jar: 'jar', title: 'foot' }[q] || 'say').getBoundingClientRect(); view.pad = view.top = view.side = 0;
+  if (q === 'garden' || q === 'jar') { if (wide) view.side = view.w - box.left; else view.pad = view.h - box.top; if (q === 'garden') { view.top = !wide ? 84 : view.h < 560 ? 0 : 48; if (wide && view.h < 560) view.pad = 36; } else if (wide) view.pad = view.top = 20; }
+  else if (q === 'title') { if (wide) { view.side = -box.right; view.pad = view.top = 16; } else { view.pad = view.h - box.top + 8; view.top = $('head').getBoundingClientRect().bottom; } }
+  document.body.style.setProperty('--side', Math.max(0, view.side) + 'px');
+}
+const settle = () => { cam.off = (view.pad - view.top) / 2; cam.ox = view.side / 2; };
 function night(k, slow) { S.night = !!k; const a = nightK; $('light').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === k)); if (slow && !calm) tween(.9, t => setNight(mix(a, k, t))); else setNight(k); }
 
 /* ---------- 설계도 ---------- */
 const mapCam = new THREE.OrthographicCamera(-6, 6, 6, -6, 1, 60); mapCam.position.set(0, 30, 0); mapCam.up.set(0, 0, -1); mapCam.lookAt(0, 0, 0);
 function still(w, h, c, prep, undoPrep) { prep(); const a = U.uSway.value; U.uSway.value = 0; renderer.setPixelRatio(1); renderer.setSize(w, h, false); renderer.render(scene, c); const v = document.createElement('canvas'); v.width = w; v.height = h; v.getContext('2d').drawImage(canvas, 0, 0); U.uSway.value = a; undoPrep(); return v; }
-function topShot(D) { const k = nightK, pl = [layersG.visible, glassG.visible]; return still(D, D, mapCam, () => { setNight(0); setPlace('paper'); layersG.visible = glassG.visible = PM.visible = false; }, () => { setPlace(S.screen === 'garden' ? 'meadow' : 'table');[layersG.visible, glassG.visible] = pl; PM.visible = true; setNight(k); resize(); }); }
+function topShot(D) { const k = nightK, pl = [layersG.visible, glassG.visible]; return still(D, D, mapCam, () => { setNight(0); setPlace('paper'); layersG.visible = glassG.visible = PM.visible = false; }, () => { setPlace(S.screen === 'garden' ? 'garden' : 'table');[layersG.visible, glassG.visible] = pl; PM.visible = true; setNight(k); resize(); }); }
 function photoShot(w, h) { const c = camera.clone(); c.clearViewOffset(); c.aspect = w / h; const t = Math.tan(c.fov * Math.PI / 360), j = jarPose(), s = Math.sin(cam.ph), d = Math.max((W.shape === 'square' ? 7.4 : 6.9) / t, (W.shape === 'square' ? 8.3 : 6.4) / (t * c.aspect)); c.position.set(Math.sin(cam.th) * s * d, j.ty + Math.cos(cam.ph) * d, Math.cos(cam.th) * s * d); c.lookAt(0, j.ty, 0); c.updateProjectionMatrix(); c.updateMatrixWorld(); return still(w, h, c, () => { }, resize); }
 const cups = ml => ml < 150 ? `${Math.max(1, Math.round(ml / 15))}큰술쯤` : `종이컵 ${(ml / 180).toFixed(1)}컵`, r10 = v => Math.max(10, Math.round(v / 10) * 10);
 function planData() {
@@ -293,7 +298,7 @@ function planData() {
   if (lidded(W.vessel) && stat.pc[4] > .01) tips.push('서리이끼는 열린 테라리움에 더 잘 어울려요. 뚜껑 용기라면 비단이끼로 바꿔 보세요.'); let close = 0; plants.forEach((a, i) => plants.slice(i + 1).forEach(b => { if (Math.hypot(a.x - b.x, a.z - b.z) * u < 1) close++; })); if (close) tips.push(`1cm보다 가까이 심은 식물이 ${close}쌍 있어요. 자라면 겹칠 수 있어요.`);
   return { rows, num, stuff, steps, tips };
 }
-function mark(g, D, num, r) { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = UI(r * 1.15, 600); for (const i of [...S.items].sort((a, b) => a.z - b.z)) { const x = (i.x / 12 + .5) * D, y = (i.z / 12 + .5) * D; g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, r * 1.16, 0, TAU); g.fill(); g.fillStyle = KIND[i.k].cat === 'plant' ? ROSE : PLUM; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.fillStyle = '#fff'; g.fillText(num[i.k], x, y + r * .08); } g.fillStyle = DIM; g.font = UI(r * 1.3); g.fillText('앞', D / 2, D - r * 1.05); g.fillText('뒤', D / 2, r * 1.1); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; }
+function mark(g, D, num, r) { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = UI(r * 1.15, 600); for (const i of [...S.items].sort((a, b) => a.z - b.z)) { const x = (i.x / 12 + .5) * D, y = (i.z / 12 + .5) * D; g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, r * 1.16, 0, TAU); g.fill(); g.fillStyle = KIND[i.k].cat === 'plant' ? MINT : CLAY; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.fillStyle = '#fff'; g.fillText(num[i.k], x, y + r * .08); } g.fillStyle = DIM; g.font = UI(r * 1.3); g.fillText('앞', D / 2, D - r * 1.05); g.fillText('뒤', D / 2, r * 1.1); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; }
 let baseMap;
 function planSheet(fresh) {
   const d = planData(), g = $('map').getContext('2d'); if (fresh) baseMap = topShot(900); g.drawImage(baseMap, 0, 0); mark(g, 900, d.num, 32); $('cm').value = S.cm; $('name').value = S.name; $('cmText').textContent = W.shape === 'round' ? '용기 안쪽 지름' : '용기 안쪽 한 변';
@@ -305,14 +310,14 @@ function planSheet(fresh) {
 async function poster() {
   const d = planData(), X = 1080, MAX = 5200, v = document.createElement('canvas'); v.width = X; v.height = MAX; const g = v.getContext('2d'), J = s => g.font = UI(s, 600), B = s => g.font = UI(s, 400);
   const D = new Date(), name = S.name || '정원 한 병', sub = `테라리움 설계도   ${D.getFullYear()}. ${D.getMonth() + 1}. ${D.getDate()}.   ${W.shape === 'round' ? '안쪽 지름' : '안쪽 한 변'} ${S.cm}cm`;
-  const words = JSON.stringify(d) + name + sub + '0123456789앞뒤놓을 것깔고 덮을 것만드는 순서'; try { await Promise.race([Promise.all([UI(30, 600), UI(30, 400), UI(30), SOFT(30)].map(f => document.fonts.load(f, words))), new Promise(r => setTimeout(r, 4000))]); } catch { }
+  const words = JSON.stringify(d) + name + sub + '0123456789앞뒤놓을 것깔고 덮을 것만드는 순서'; try { await Promise.race([Promise.all([UI(30, 600), UI(30, 400), UI(30)].map(f => document.fonts.load(f, words))), new Promise(r => setTimeout(r, 4000))]); } catch { }
   const wrap = (s, x, y, w, lh) => { let l = ''; for (const c of s.split(' ')) { if (l && g.measureText(l + ' ' + c).width > w) { g.fillText(l, x, y); y += lh; l = c; } else l = l ? l + ' ' + c : c; } g.fillText(l, x, y); return y + lh; };
-  g.fillStyle = '#fffdfd'; g.fillRect(0, 0, X, MAX); g.drawImage(photoShot(1080, 1080), 0, 0); g.fillStyle = '#f3e1e5'; g.fillRect(0, 1080, X, 180); g.fillStyle = INK; g.font = SOFT(72); g.fillText(name, 58, 1176); B(29); g.fillStyle = DIM; g.fillText(sub, 62, 1226);
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, X, MAX); g.drawImage(photoShot(1080, 1080), 0, 0); g.fillStyle = '#e3ede7'; g.fillRect(0, 1080, X, 180); g.fillStyle = INK; J(60); g.fillText(name, 60, 1172); B(29); g.fillStyle = DIM; g.fillText(sub, 62, 1226);
   const m = topShot(1000); mark(m.getContext('2d'), 1000, d.num, 32); g.save(); g.beginPath(); g.roundRect ? g.roundRect(60, 1316, 500, 500, 40) : g.rect(60, 1316, 500, 500); g.clip(); g.drawImage(m, 60, 1316, 500, 500); g.restore();
   const head = (s, x, y) => { g.fillStyle = INK; J(38); g.fillText(s, x, y); return y + 58; };
   const rows = (L, x, w, y) => { for (const [a, b, c] of L) { g.fillStyle = INK; J(29); g.fillText(a, x, y); g.textAlign = 'right'; J(27); g.fillText(c, x + w, y); g.textAlign = 'left'; if (b) { B(25); g.fillStyle = DIM; g.fillText(b, x, y + 34); y += 34; } y += 15; g.fillStyle = LINE; g.fillRect(x, y, w, 2); y += 41; } return y; };
   let yr = head('놓을 것', 620, 1352); yr = rows(d.rows.map(r => [`${r.n}  ${r.name}`, '', `${r.c}${r.unit}`]), 620, 400, yr); yr = head('깔고 덮을 것', 620, yr + 30); yr = rows(d.stuff.map(([a, , c, e]) => [a, e, c]), 620, 400, yr);
-  let yl = head('만드는 순서', 60, 1900); d.steps.forEach(([a, b], i) => { J(33); g.fillStyle = ROSE; g.fillText(i + 1, 60, yl); g.fillStyle = INK; g.fillText(a, 96, yl); B(27); g.fillStyle = DIM; yl = wrap(b, 96, yl + 42, 464, 39) + 24; });
+  let yl = head('만드는 순서', 60, 1900); d.steps.forEach(([a, b], i) => { J(33); g.fillStyle = MINT; g.fillText(i + 1, 60, yl); g.fillStyle = INK; g.fillText(a, 96, yl); B(27); g.fillStyle = DIM; yl = wrap(b, 96, yl + 42, 464, 39) + 24; });
   const H = Math.min(MAX, Math.max(yl, yr) + 30), o = document.createElement('canvas'); o.width = X; o.height = H; o.getContext('2d').drawImage(v, 0, 0); return o;
 }
 async function give(cv, name) {
@@ -335,7 +340,7 @@ $('hand').onclick = () => setTool('hand'); $('mist').onclick = () => setTool('mi
 $('sound').onclick = () => { S.mute = !S.mute; badge(); plink(); dirty(); };
 $('menu').onclick = () => { small('도움말', '<p>고른 재료로 땅을 문지르거나 톡 눌러 꾸며요. 물을 주면 식물이 자라고, 다 되면 유리에 담아요. 식물 세 포기, 소품 세 개면 미니 정원이 꽉 차요.</p><p>빈 곳을 끌거나 두 손가락으로 끌면 정원이 돌아가고, 두 손가락을 벌리면 커져요.</p><p>꾸민 정원은 이 기기에 저절로 저장돼요.</p><button class="big" id="new">처음 화면으로</button>'); $('new').onclick = () => { save(); $('small').close(); title(); }; };
 const cur = () => S.items.find(i => i.id === S.sel), tweak = f => () => { const i = cur(); if (i) { snap(); f(i); note(660, .1, .06, 'triangle'); dirty(); } };
-$('pTurn').onclick = tweak(i => i.r += Math.PI / 6); $('pUp').onclick = tweak(i => i.s = Math.min((KIND[i.k].mini || 1.2) * 1.25, i.s + .12)); $('pDown').onclick = tweak(i => i.s = Math.max(.6, i.s - .12)); $('pDel').onclick = tweak(i => { puff(i.x, heightAt(i.x, i.z) + .3, i.z, '#a98f80', 14); remove(i.id); coach(); });
+$('pTurn').onclick = tweak(i => i.r += Math.PI / 6); $('pUp').onclick = tweak(i => i.s = Math.min((KIND[i.k].mini || 1.2) * 1.25, i.s + .12)); $('pDown').onclick = tweak(i => i.s = Math.max(.6, i.s - .12)); $('pDel').onclick = tweak(i => { puff(i.x, heightAt(i.x, i.z) + .3, i.z, '#a39182', 14); remove(i.id); coach(); });
 $('vessels').onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; if (!v || v === W.vessel) return; W.vessel = v; buildSkirt(); buildLayers(); buildGlass(); lid.position.y = 0; lid.visible = true; wall(true); drawVessels(); pose(jarPose()); note(1568, .8, .06); dirty(); };
 $('light').onclick = e => { const n = e.target.closest('[data-n]')?.dataset.n; if (n) { night(+n, true); note(n === '1' ? 392 : 784, .5, .08, 'triangle'); } };
 $('back').onclick = () => { garden.position.y = 0; S.tool = S.tool || 'hand'; enterGarden(); };
@@ -353,9 +358,9 @@ addEventListener('pagehide', save);
 /* ---------- 첫 화면과 돌아가는 고리 ---------- */
 let saved = null;
 const sideways = () => view.w >= 640 && view.w >= view.h;
-function titlePose() { measure(); const wide = grove.visible = sideways(), edge = wide ? $('head').getBoundingClientRect().right : 0; Object.assign(cam, { ph: 1.24, d: fitD(7 * view.w / (view.w - edge), 6.9), tx: 0, ty: 1.95, tz: 0, goal: null }); cam.offx = -edge / 2; }
+function titlePose() { measure(); Object.assign(cam, { ph: 1.3, d: fitD(6.9, 6.9), tx: 0, ty: 1.95, tz: 0, goal: null }); settle(); }
 function title() {
-  go('title'); saved = stored(); keep(saved); $('resume').hidden = !saved; sample(); S.met = []; buildLayers(); buildGlass(); lid.position.y = glassG.position.y = garden.position.y = 0; lid.visible = glassG.visible = layersG.visible = true; wall(true); night(0); setPlace('meadow'); meadow.position.y = TABLE_Y - GROUND_Y; logs.visible = false; select(null); past.length = 0; cam.th = .45; S.spin = calm ? 0 : .1; titlePose();
+  go('title'); saved = stored(); keep(saved); $('resume').hidden = !saved; sample(); S.met = []; buildLayers(); buildGlass(); lid.position.y = glassG.position.y = garden.position.y = 0; lid.visible = glassG.visible = layersG.visible = true; wall(true); night(0); setPlace('table'); logs.visible = false; select(null); past.length = 0; cam.th = .45; S.spin = calm ? 0 : .1; titlePose();
 }
 let last = 0, slow = 0, seen = 0;
 function ease(ms) { // 느린 기기에서는 화질을 한 단계씩 낮춘다
@@ -365,9 +370,9 @@ function ease(ms) { // 느린 기기에서는 화질을 한 단계씩 낮춘다
 function frame(ms) {
   ease(ms - last * 1000); const t = ms / 1000, dt = Math.min(.05, t - last || .016); last = t; U.uT.value = t; if (S.spin && !ptr.size) cam.th += S.spin * dt;
   if (cam.goal) { let far = 0; const k = 1 - Math.exp(-dt * 3.2); for (const q in cam.goal) { if (q === 'th' && S.spin) continue; const d = cam.goal[q] - cam[q]; cam[q] += d * k; far = Math.max(far, Math.abs(d)); } if (far < .004) cam.goal = null; }
-  const ox = S.screen === 'title' ? cam.offx || 0 : 0; cam.off += (((view.pad - view.top) / 2 | 0) - cam.off) * (last < 1 ? 1 : 1 - Math.exp(-dt * 5)); liveTweens(dt); liveStroke(dt); growTufts(dt); liveItems(dt, t); liveParts(dt); liveFlies(t); if (t > statT) { statT = t + .6; count(); greet(); coach(); }
-  placeCam(); if (ox) camera.setViewOffset(view.w, view.h, ox, cam.off, view.w, view.h); camera.updateMatrixWorld(); liveRing(); renderer.render(scene, camera); requestAnimationFrame(frame);
+  const near = 1 - Math.exp(-dt * 5); cam.off += (((view.pad - view.top) / 2 | 0) - cam.off) * near; cam.ox += ((view.side / 2 | 0) - cam.ox) * near; liveTweens(dt); liveStroke(dt); growTufts(dt); liveItems(dt, t); liveParts(dt); liveFlies(t); if (t > statT) { statT = t + .6; count(); greet(); coach(); }
+  placeCam(); camera.updateMatrixWorld(); liveRing(); renderer.render(scene, camera); requestAnimationFrame(frame);
 }
-makeThumbs(); resize(); title(); cam.off = (view.pad - view.top) / 2; requestAnimationFrame(frame);
+makeThumbs(); resize(); title(); requestAnimationFrame(frame);
 const hot = window.claude?.hot, revive = d => { if (d?.screen === 'garden' || d?.screen === 'jar') { saved = stored(); if (saved) { saved.screen = d.screen; $('resume').click(); } } };
 hot?.snapshot?.(() => { save(); return { screen: S.screen }; }); hot?.ready ? hot.ready(revive) : revive(hot?.data);

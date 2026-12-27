@@ -18,7 +18,7 @@
 
 ## 색을 바꾸려면
 
-파스텔 톤은 세 곳에서 정합니다. 화면 색은 `index.html` 맨 위 `:root`, 풍경과 빛은 `world.js`, 식물과 소품 색은 `models.js`에 있습니다. 3D 화면 전체의 채도와 그늘 색은 `world.js`의 `CustomToneMapping` 한 곳에서 함께 바뀝니다.
+흰색과 차분한 민트만 쓰고, 분홍은 피토니아 잎과 곰 리본에만 남깁니다. 화면 색은 `index.html` 맨 위 `:root`, 배경은 `world.js`의 `BACK`, 식물과 소품 색은 `models.js`에 있습니다. 3D 화면 전체의 채도와 그늘은 `world.js`의 `CustomToneMapping`에서 함께 바뀝니다.
 
 ## 파일
 
