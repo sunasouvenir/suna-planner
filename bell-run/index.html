@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>종 쳤다!</title>
+<meta name="claude:search" content="중학생이 함께 하는 3D 달리기 게임 「종 쳤다!」. 4교시 종이 울리면 동물 친구들이 급식실로 달려가고, 토끼 선생님이 복도에 나타나면 화면을 꾹 눌러 얌전히 걸어야 합니다. 혼자 달리기와 QR로 반 전체가 함께하는 방식이 있습니다.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#fff3d6">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-label="학교 복도를 달리는 화면"></canvas>
+<div id="lines"></div>
+<div id="lids"><i></i><i></i></div>
+<canvas id="wet"></canvas>
+<div id="pad"></div>
+
+<div id="track" hidden><div id="zones"></div><div id="trackFaces"></div></div>
+<div id="hud" hidden>
+  <div id="place"><b id="rank"></b><span id="rankOf"></span></div>
+  <button id="item" type="button"><i></i><span id="itemName">아이템</span></button>
+  <div id="milkBox"><div id="milk"></div><span>요구르트 10개면 로켓!</span></div>
+</div>
+<div id="zone"></div>
+<div id="prompt" role="status"></div>
+<div id="toast" role="status"></div>
+<div id="count"></div>
+<div id="corner"><button id="pause" type="button" hidden>멈춤</button><button id="sound" type="button"></button></div>
+<div id="ui"></div>
+<div id="load">복도를 닦고 있어요…</div>
+
+<script src="three.min.js"></script>
+<script src="settings.js"></script>
+<script src="rules.js"></script>
+<script src="cast.js"></script>
+<script src="school.js"></script>
+<script src="props.js"></script>
+<script src="view.js"></script>
+<script src="connect.js"></script>
+<script src="sound.js"></script>
+<script src="hud.js"></script>
+<script src="race.js"></script>
+<script src="awards.js"></script>
+<script src="room.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
