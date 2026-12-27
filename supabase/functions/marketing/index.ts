@@ -1,12 +1,13 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { advance, buildCaption, NeedsUser, nextSlot, type Post } from "./core.ts";
-import { type Photo, type Picture, slideFiles, slideSvg } from "./cards.ts";
+import { hasLeaf, type Photo, type Picture, slideFiles, slideSvg } from "./cards.ts";
 import { expires, instagram, refreshToken, whoAmI } from "./instagram.ts";
 import { assets, dataUri, tired, toJpeg } from "./render.ts";
 import { type Brief, halfSize, jpegSize, mergeSlides, relabel, STYLES } from "./slides.ts";
 import { PHOTO_JOB, readDraft, type Shelf, writingJob } from "./writer.ts";
 
 const BUCKET = "mk-images";
+const LEAF = "9f7c9696-735f-40d7-8733-10bf9d1f542f.jpg"; // marketing/assets/leaf.jpg를 올려 둔 파일
 const DAY = 24 * 3600_000;
 const EDITABLE = ["new", "rendering", "ready", "failed"];
 const CORS = {
@@ -79,8 +80,9 @@ async function tick() {
         const bytes = new Uint8Array(await must(await files.download(name))!.arrayBuffer());
         loaded.set(name, { ...jpegSize(bytes)!, href: dataUri(bytes) });
       }));
+      const leaf = i === 0 && p.style === "wall" && hasLeaf(p.slides) ? dataUri(new Uint8Array(await must(await files.download(LEAF))!.arrayBuffer())) : "";
       const { bearWhite, bearInk } = await assets();
-      return saveImage(await toJpeg(slideSvg(p.slides, i, p.style, { brand: st.brand_name, photos, bearWhite, bearInk,
+      return saveImage(await toJpeg(slideSvg(p.slides, i, p.style, { brand: st.brand_name, photos, bearWhite, bearInk, leaf,
         picture: (path, half) => loaded.get(half ? halfSize(path) : path)! })));
     },
     ig: {

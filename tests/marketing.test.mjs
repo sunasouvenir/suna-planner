@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { advance, buildCaption, NeedsUser, nextSlot } from "../supabase/functions/marketing/core.ts";
 import { expires, instagram, whoAmI } from "../supabase/functions/marketing/instagram.ts";
-import { slideFiles, slideSvg, wrap } from "../supabase/functions/marketing/cards.ts";
+import { hasLeaf, slideFiles, slideSvg, wrap } from "../supabase/functions/marketing/cards.ts";
 import { readDraft, writingJob } from "../supabase/functions/marketing/writer.ts";
 import { dateRange, infoSlides, jpegSize, mergeSlides, relabel, weekLabel, weekSlides } from "../supabase/functions/marketing/slides.ts";
 
@@ -117,7 +117,8 @@ test("사진이 없거나 번호가 잘못되면 자리를 비우고 같은 사�
 });
 
 test("주간 안내는 날짜순이고, 첫날 첫 작품이 표지로 이어지며, 맞는 사진이 없는 수업은 비워 둔다", () => {
-  const s = week({ cover_photo: 1, class_photos: [2, 3, 0, 4] });
+  const [leaf, ...s] = week({ cover_photo: 1, class_photos: [2, 3, 0, 4] });
+  assert.deepEqual(leaf, s[0]); // 전시 벽은 같은 표지가 한 장 더 붙는다
   assert.deepEqual(s.map((x) => [x.head, x.left, x.right]), [["This Week’s Classes", "January 4 – 7, 2027", "Mon, Tue, Thu"], ["Monday", "January 4, 2027", "2 Classes"],
     ["Tuesday", "January 5, 2027", "1 Class"], ["Thursday", "January 7, 2027", "1 Class"], ["See You in Class", "Book by DM", ""]]);
   assert.deepEqual(s.map((x) => x.photos), [["b"], ["b", "c"], [""], ["d"], []]);
@@ -137,16 +138,16 @@ test("날짜 범위와 이번 주·다음 주를 올리는 날에 맞춘다", ()
   assert.deepEqual(weekLabel("2026-12-28T10:00:00Z", "2026-12-06", "2026-12-27"), { head: "December Stories", title: "12월의 이야기" });
   const s = week({ cover_photo: 1, class_photos: [] });
   assert.equal(relabel(s, WEEK, "2027-01-06T00:00:00Z"), null);
-  assert.deepEqual(relabel(s, WEEK, "2027-01-01T00:00:00Z").map((x) => x.head).slice(0, 2), ["Next Week’s Classes", "Monday"]);
+  assert.deepEqual(relabel(s, WEEK, "2027-01-01T00:00:00Z").map((x) => x.head).slice(0, 3), ["Next Week’s Classes", "Next Week’s Classes", "Monday"]);
   assert.equal(relabel([{ ...s[0], head: "My Title" }], WEEK, "2027-01-01T00:00:00Z")[0].head, "My Title");
 });
 
 test("화면에서 고칠 때 장의 구조와 모르는 사진은 바뀌지 않는다", () => {
-  const s = mergeSlides(week({ cover_photo: 1, class_photos: [2, 0] }), [{ type: "end", title: "새 제목", photos: ["f"] }, { names: ["새 수업"], photos: ["x", "d", "e"] }], new Set(["d", "e", "f"]));
+  const s = mergeSlides(week({ cover_photo: 1, class_photos: [2, 0] }), [{ type: "end", title: "새 제목", photos: ["f"] }, {}, { names: ["새 수업"], photos: ["x", "d", "e"] }], new Set(["d", "e", "f"]));
   assert.deepEqual([s[0].type, s[0].title, s[0].photos], ["cover", "새 제목", ["f"]]);
-  assert.deepEqual([s[1].names, s[1].photos], [["새 수업", "나"], ["f", "d"]]);
-  const other = mergeSlides(week({ cover_photo: 1, class_photos: [2, 0] }), [{}, { photos: ["e"] }], new Set(["e"]));
-  assert.deepEqual([other[0].photos, other[1].photos], [["e"], ["e", ""]]); // 이어지는 그림은 같이 바뀐다
+  assert.deepEqual([s[1].type, s[1].photos, s[2].names, s[2].photos], ["cover", ["f"], ["새 수업", "나"], ["f", "d"]]);
+  const other = mergeSlides(week({ cover_photo: 1, class_photos: [2, 0] }), [{}, {}, { photos: ["e"] }], new Set(["e"]));
+  assert.deepEqual(other.slice(0, 3).map((x) => x.photos), [["e"], ["e"], ["e", ""]]); // 이어지는 그림은 같이 바뀐다
 });
 
 // ArchivoWide-ExtraBold.ttf에서 잰 대문자 너비
@@ -176,7 +177,7 @@ test("수업 수, 사진 비율, 글 길이가 달라도 글씨와 작품이 화
       if (style === "magazine") return;
       const works = box(/<(?:svg|image)(?: href="[a-f]")? x="(-?[\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g, svg.replace(/^<svg[^>]*>/, "")).filter(([, , w]) => w > 0 && w !== 220);
       works.forEach(([x, y, w, h], k) => {
-        assert.ok(y >= 280 && (y + h === 1102 || s.type === "tip" && y + h < 1102) && (x + w <= 1010 || i === 0) && (x >= 70 || i === 1), `${where} 작품 자리: ${[x, y, w, h]}`);
+        assert.ok(y >= 280 && (y + h === 1102 || s.type === "tip" && y + h < 1102) && (x + w <= 1010 || s.type === "cover") && (x >= 70 || i === (hasLeaf(slides) ? 2 : 1)), `${where} 작품 자리: ${[x, y, w, h]}`);
         works.slice(k + 1).forEach(([a, b, c, d]) => assert.ok(x + w <= a || a + c <= x || y + h <= b || b + d <= y, `${where} 작품 겹침`));
         for (const t of texts) assert.ok(t.x1 <= x || x + w <= t.x0 || t.y1 <= y || y + h <= t.y0 + (s.type === "day" ? 20 : 0), // 이름은 밑선에 살짝 겹친다
           `${where} 글씨가 작품을 가림: ${t.text}`);
@@ -184,6 +185,18 @@ test("수업 수, 사진 비율, 글 길이가 달라도 글씨와 작품이 화
     });
   }
   assert.ok(cards > 700, String(cards));
+});
+
+test("전시 벽 수업 글은 나뭇잎 표지로 시작하고 둘째 장부터 초록 벽이 이어진다", () => {
+  const slides = week({ cover_photo: 1, class_photos: [2, 3, 0, 4] });
+  const kit = { brand: "수나공방", photos: new Map(photos.map((p) => [p.path, p])), picture: () => ({ href: "p", w: 4, h: 3 }), bearWhite: "", bearInk: "", leaf: "leaf-photo" };
+  const svg = slides.map((_, i) => slideSvg(slides, i, "wall", kit));
+  assert.deepEqual(svg.map((x) => x.includes("leaf-photo")), [true, false, false, false, false, false]);
+  assert.deepEqual(svg.map((x) => x.includes("#2F4A3E")), [false, true, true, true, true, true]);
+  const words = (x) => x.match(/<text.*?<\/text>/g);
+  assert.deepEqual(words(svg[0]), words(svg[1])); // 배경만 다르고 글자 자리는 같다
+  assert.deepEqual(svg.slice(1), slides.slice(1).map((_, i) => slideSvg(slides.slice(1), i, "wall", kit)));
+  assert.equal(hasLeaf(week({ cover_photo: 1, class_photos: [2] }, { style: "magazine" })), false);
 });
 
 test("작게 거는 작품은 절반 크기 파일을, 화면을 채우는 사진은 원래 크기를 쓴다", () => {
@@ -233,8 +246,8 @@ test("클로드가 쓴 글은 형식을 확인하고, 틀린 곳을 알려 준�
 
 test("다음 달 수업을 적으면 마지막 장의 흰 캔버스에 들어가고 달 이름이 캔버스 높이에 맞는다", () => {
   const recap = week({ cover_photo: 0, class_photos: [] }, { at: "2027-01-28T10:00:00Z", brief: { info: [], days: ["07", "14", "21"].map((d) => ({ date: `2027-01-${d}`, classes: ["가"] })), next: { month: "2027-02", classes: [] } } });
-  assert.deepEqual(recap.map((x) => x.right), ["", "Class 1", "Class 2", "Class 3", "February"]);
-  assert.deepEqual([recap[0].info, recap[4].photos], [["2027, 3-Week Course"], [""]]);
+  assert.deepEqual(recap.map((x) => x.right), ["", "", "Class 1", "Class 2", "Class 3", "February"]);
+  assert.deepEqual([recap[0].info, recap[5].photos], [["2027, 3-Week Course"], [""]]);
   for (let m = 1; m <= 12; m++) {
     const next = { month: `2027-${String(m).padStart(2, "0")}`, classes: [1, 2, 3, 4].map((n) => ({ name: `수업 ${n} 아주 긴 이름의 만들기`, note: `설명 ${n}` })) };
     const s = week({ cover_photo: 0, class_photos: [] }, { brief: { ...WEEK, next } }), i = s.length - 1;

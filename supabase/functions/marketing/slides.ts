@@ -90,10 +90,10 @@ export function weekLabel(postAt: string, first: string, last = first) {
 /** 올리는 날이 바뀌어 표지의 "이번 주"가 틀리게 되면 고친 장들을, 그대로면 null을 돌려준다. 직접 고친 제목은 두고 나머지만 바꾼다. */
 export function relabel(slides: Slide[], brief: Brief | null, postAt: string): Slide[] | null {
   if (!brief || !slides.length) return null;
-  const dates = brief.days.map((d) => d.date).sort(), next = weekLabel(postAt, dates[0], dates[dates.length - 1]), [cover, ...rest] = slides;
+  const dates = brief.days.map((d) => d.date).sort(), next = weekLabel(postAt, dates[0], dates[dates.length - 1]), [cover] = slides;
   const swap = (key: "head" | "title") => WEEK_LABELS.some((l) => l[key] === cover[key]) || / Stories$|월의 이야기$/.test(cover[key]) ? next[key] : cover[key];
   const head = swap("head"), title = swap("title");
-  return head === cover.head && title === cover.title ? null : [{ ...cover, head, title }, ...rest];
+  return head === cover.head && title === cover.title ? null : slides.map((s) => s.type === "cover" ? { ...s, head, title } : s);
 }
 
 /** 주간 수업 안내: 표지 → 요일마다 한 장 → 마지막 장 */
@@ -109,9 +109,11 @@ export function weekSlides(brief: Brief, picks: { cover_photo: number; class_pho
   const names = days.map((d) => DAYS[new Date(Date.parse(d.date)).getUTCDay()]);
   // 끝난 수업을 모아 보여 주는 글이면 수업 수 대신 몇 번째 수업인지 적는다
   const recap = Date.parse(days[days.length - 1].date) + DAY - KST <= Date.parse(postAt), weekly = new Set(names).size === 1 && days.length > 1;
+  const opening = slide({ type: "cover", ...weekLabel(postAt, days[0].date, days[days.length - 1].date), left: dateRange(days[0].date, days[days.length - 1].date),
+      right: recap ? "" : days.length > 4 || new Set(names).size < names.length ? `${days.length} Days` : days.length > 1 ? names.map((n) => n.slice(0, 3)).join(", ") : names[0], info: recap && weekly ? [`${days[0].date.slice(0, 4)}, ${days.length}-Week Course`, ...brief.info.filter(Boolean)] : brief.info.filter(Boolean), photos: [cover] });
   return [
-    slide({ type: "cover", ...weekLabel(postAt, days[0].date, days[days.length - 1].date), left: dateRange(days[0].date, days[days.length - 1].date),
-      right: recap ? "" : days.length > 4 || new Set(names).size < names.length ? `${days.length} Days` : days.length > 1 ? names.map((n) => n.slice(0, 3)).join(", ") : names[0], info: recap && weekly ? [`${days[0].date.slice(0, 4)}, ${days.length}-Week Course`, ...brief.info.filter(Boolean)] : brief.info.filter(Boolean), photos: [cover] }),
+    // 전시 벽은 같은 표지를 두 번 넣는다. 첫 장은 나뭇잎 배경, 둘째 장은 초록 벽으로 그린다.
+    ...(style === "wall" ? [structuredClone(opening)] : []), opening,
     ...days.map((d, i) => slide({ type: "day", head: names[i], left: longDate(new Date(Date.parse(d.date))),
       right: recap ? `Class ${i + 1}` : d.classes.length > 1 ? `${d.classes.length} Classes` : "1 Class", names: d.classes, photos: chosen[i] })),
     brief.next ? upcoming(brief.next, style, pick.any() || cover) : ending(end, style, pick.any() || cover),
@@ -138,9 +140,12 @@ export function mergeSlides(saved: Slide[], edits: unknown, allowed: Set<string>
       photos: s.photos.map((p, k) => { const n = e.photos?.[k]; return typeof n === "string" && allowed.has(n) ? n : p; }),
     };
   });
-  // 표지에서 둘째 장으로 이어지는 그림은 한쪽만 바꿔도 같이 바뀐다
-  const lead = saved[0]?.photos[0];
-  if (lead && lead === saved[1]?.photos[0]) out[0].photos[0] = out[1].photos[0] = [out[0], out[1]].map((s) => s.photos[0]).find((p) => p !== lead) ?? lead;
+  // 표지에서 다음 장으로 이어지는 그림은 한쪽만 바꿔도 같이 바뀐다
+  const lead = saved[0]?.photos[0], end = saved.findIndex((s) => s.photos[0] !== lead), linked = out.slice(0, end < 0 ? out.length : end);
+  if (lead && linked.length > 1) {
+    const next = linked.map((s) => s.photos[0]).find((p) => p !== lead) ?? lead;
+    for (const s of linked) s.photos[0] = next;
+  }
   return out;
 }
 

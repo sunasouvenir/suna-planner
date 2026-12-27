@@ -1,14 +1,15 @@
 // 카드 디자인(SVG). 1080×1350, 인스타 4:5 비율.
 // 전시 벽(wall): 이어지는 벽에 작품을 걸고, 표지 그림이 둘째 장으로 넘어간다.
+// 표지가 두 장이면 첫 장은 초록 벽 대신 나뭇잎 사진을 깔고, 둘째 장부터 벽이 시작된다.
 // 넘길 때 그림이 위아래로 움직이지 않도록 모든 작품의 밑선을 BOTTOM에 맞춘다.
 // 잡지(magazine): 사진 한 장을 꽉 채우고 제목을 아래에 놓는다.
-// 노트(note): 밝은 회색 종이에 글을 크게 쓰고, 그림은 액자 없이 아래쪽에 바닥까지 채운다.
+// 노트(note): Class Film 표지와 같은 베이지 종이에 글을 크게 쓰고, 그림은 액자 없이 아래쪽에 바닥까지 채운다.
 // 제목은 굵게(영문 Archivo Wide, 한글 Suna Title), 나머지는 얇게(Pretendard Light).
 import { halfSize, type Slide, type Style } from "./slides.ts";
 
 export type Photo = { w: number; h: number; fx: number; fy: number };
 export type Picture = { href: string; w: number; h: number };
-export type Kit = { brand: string; photos: Map<string, Photo>; picture: (path: string, half: boolean) => Picture; bearWhite: string; bearInk: string };
+export type Kit = { brand: string; photos: Map<string, Photo>; picture: (path: string, half: boolean) => Picture; bearWhite: string; bearInk: string; leaf?: string };
 
 const W = 1080, H = 1350, WHITE = "#fff";
 const EN = "Archivo Wide", BOLD = "Suna Title", LIGHT = "Pretendard";
@@ -157,10 +158,14 @@ function wallText(paras: string[], body: string, x: number, c: Wall, max = 76) {
   return out + lines(text, x, y - gap + 30 + 34, 34, 54, { fill: c.ink });
 }
 
-function wallCard(slides: Slide[], i: number, kit: Kit, c: Wall) {
+/** 앞에 나뭇잎 표지를 더 넣은 글인지. 표지가 두 장 이어지면 그렇다. */
+export const hasLeaf = (slides: Slide[]) => slides[0]?.type === "cover" && slides[1]?.type === "cover";
+
+function wallCard(slides: Slide[], i: number, kit: Kit, c: Wall, leaf = false): string {
+  if (hasLeaf(slides)) return wallCard(slides.slice(1), Math.max(i - 1, 0), kit, c, i === 0);
   const s = slides[i], ink = { fill: c.ink }, has = (p?: string) => !!p && kit.photos.has(p);
   const lead = has(slides[0].photos[0]) ? slides[0].photos[0] : "";
-  let out = rect(0, 0, W, H, c.wall) + rect(0, FLOOR, W, H - FLOOR, c.floor) + rect(0, FLOOR, W, 2, "#000", 0.1);
+  let out = leaf ? `<image href="${kit.leaf ?? ""}" width="${W}" height="${H}"/>` + rect(0, 0, W, H, "#0B1A10", 0.3) : rect(0, 0, W, H, c.wall) + rect(0, FLOOR, W, H - FLOOR, c.floor) + rect(0, FLOOR, W, 2, "#000", 0.1);
   // 다섯 장 모두 같은 자리: 굵은 제목, 이어지는 가는 선, 작은 글씨 한 줄
   const { t, font } = heading(s.head), size = Math.min(58, Math.floor((R - L) / width(t, 1, font)));
   out += line(t, L - 3, 126, size, { font, ...ink, ls: -1 }) + rect(0, 156, W, 2, c.ink, 0.55) +
@@ -276,7 +281,7 @@ function magazineCard(slides: Slide[], i: number, kit: Kit) {
 }
 
 // ---------- 노트 ----------
-const PAPER = "#DDE0DC", INK = "#15181A", BLEED = 660; // 그림이 시작하는 높이
+const PAPER = "#F4F0E7", INK = "#15181A", BLEED = 660; // 그림이 시작하는 높이
 
 function noteCard(slides: Slide[], i: number, kit: Kit) {
   const s = slides[i], path = kit.photos.has(s.photos[0]) ? s.photos[0] : "", ink = { fill: INK }, room = R - L;
