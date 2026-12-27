@@ -1,25 +1,26 @@
 // 예약 계산과 게시 단계 처리. 외부 서비스는 deps로 받아 테스트할 수 있게 한다.
 
-export type Card = { title: string; body: string };
+import type { Brief, Slide } from "./slides.ts";
+
 export type Blog = { title: string; body: string; tags: string[] };
 export type Post = {
-  id: string; kind: "photo" | "card"; topic: string; note: string; photos: string[];
+  id: string; kind: "photo" | "card" | "week"; topic: string; note: string; photos: string[]; brief: Brief | null;
   scheduled_at: string; status: string; resume_status: string | null; caption: string;
-  cards: Card[]; images: string[]; blog: Blog | null;
+  slides: Slide[]; images: string[]; blog: Blog | null;
   ig_container: string | null; attempts: number; lease_until: string;
 };
 export type Settings = {
-  brand_name: string; brand_info: string; tone: string; keywords: string;
+  brand_name: string; brand_info: string; tone: string; keywords: string; end_text: string;
   post_days: number[]; post_time: string; auto_topic: boolean; paused: boolean;
   anthropic_key: string | null; ig_token: string | null; ig_user_id: string | null;
 };
-export type Draft = { topic: string; caption: string; hashtags: string[]; cards: Card[]; blog: Blog };
+export type Draft = { topic: string; caption: string; hashtags: string[]; slides: Slide[]; blog: Blog };
 
 export type Deps = {
   now: () => number;
   sleep: (ms: number) => Promise<void>;
   write: (post: Post, settings: Settings) => Promise<Draft>;
-  renderCard: (post: Post, index: number, settings: Settings) => Promise<string>;
+  renderSlide: (post: Post, index: number, settings: Settings) => Promise<string>;
   publicUrl: (path: string) => string;
   save: (patch: Record<string, unknown>) => Promise<void>;
   ig: {
@@ -83,23 +84,23 @@ export async function advance(post: Post, settings: Settings, d: Deps): Promise<
 
 async function write(post: Post, settings: Settings, d: Deps) {
   const draft = await d.write(post, settings);
-  if (post.kind === "card" && !draft.cards.length) throw new Error("카드뉴스 내용이 비어 있어요.");
+  if (post.kind !== "photo" && !draft.slides.length) throw new Error("카드뉴스 내용이 비어 있어요.");
   if (!draft.caption.trim()) throw new Error("인스타 글이 비어 있어요.");
   await d.save({
     topic: post.topic || draft.topic,
     caption: buildCaption(draft.caption, draft.hashtags),
-    cards: post.kind === "card" ? draft.cards.slice(0, 8) : [],
+    slides: draft.slides,
     images: post.kind === "photo" ? post.photos : [],
     blog: draft.blog,
-    status: post.kind === "card" ? "rendering" : "ready",
+    status: post.kind === "photo" ? "ready" : "rendering",
     attempts: 0, error: null,
   });
 }
 
 async function render(post: Post, settings: Settings, d: Deps) {
   // 서버의 CPU 제한 때문에 한 번에 한 장만 그린다.
-  const images = [...post.images, await d.renderCard(post, post.images.length, settings)];
-  await d.save({ images, status: images.length >= post.cards.length ? "ready" : "rendering", attempts: 0, error: null });
+  const images = [...post.images, await d.renderSlide(post, post.images.length, settings)];
+  await d.save({ images, status: images.length >= post.slides.length ? "ready" : "rendering", attempts: 0, error: null });
 }
 
 async function publish(post: Post, d: Deps) {

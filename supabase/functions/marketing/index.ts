@@ -1,9 +1,10 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { advance, NeedsUser, nextSlot, type Post } from "./core.ts";
-import { cardSvg } from "./cards.ts";
+import { type Picture, slideImages, slideSvg } from "./cards.ts";
 import { instagram, refreshToken, whoAmI } from "./instagram.ts";
-import { toJpeg } from "./render.ts";
-import { writeDraft } from "./writer.ts";
+import { assets, dataUri, toJpeg } from "./render.ts";
+import { type Brief, halfSize, jpegSize, mergeSlides } from "./slides.ts";
+import { describePhoto, type Shelf, writeDraft } from "./writer.ts";
 
 const BUCKET = "mk-images";
 const DAY = 24 * 3600_000;
@@ -35,8 +36,14 @@ async function sha256(s: string) {
   return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function saveImage(bytes: Uint8Array) {
-  const path = `${crypto.randomUUID()}.jpg`;
+function readJpeg(data: unknown) {
+  const bytes = Uint8Array.from(atob(String(data)), (c) => c.charCodeAt(0));
+  const size = jpegSize(bytes);
+  if (!size || !size.w || !size.h) throw new NeedsUser("JPEG 사진만 올릴 수 있어요.");
+  return { bytes, ...size };
+}
+
+async function saveImage(bytes: Uint8Array, path = `${crypto.randomUUID()}.jpg`) {
   must(await files.upload(path, bytes, { contentType: "image/jpeg" }));
   return path;
 }
@@ -46,6 +53,8 @@ async function tick() {
   const s = await getSettings();
   await keepToken(s).catch((e) => console.error("token", e.message));
   await autoTopic(s).catch((e) => console.error("topic", e.message));
+  // 사진을 살펴봤으면 실행 시간 제한을 넘기지 않게 글쓰기는 다음 차례로 넘긴다
+  if (await describePending(s)) return;
 
   const [post] = must(await db.rpc("mk_claim")) as Post[];
   if (!post) return;
@@ -68,9 +77,24 @@ async function tick() {
     write: async (p, st) => {
       const recent = must(await db.from("mk_posts").select("topic").neq("id", p.id).neq("topic", "")
         .order("scheduled_at", { ascending: false }).limit(20)) as Any[];
-      return writeDraft(p, st, recent.map((r) => r.topic), p.photos.map(publicUrl));
+      const draft = await writeDraft(p, st, recent.map((r) => r.topic), p.photos.map(publicUrl), await shelf());
+      const used = draft.slides.flatMap((x) => x.photos);
+      if (used.length) must(await db.from("mk_photos").update({ used_at: new Date().toISOString() }).in("path", used).select("id"));
+      return draft;
     },
-    renderCard: async (p, i, st) => saveImage(await toJpeg(cardSvg(p.cards, i, st.brand_name))),
+    renderSlide: async (p, i, st) => {
+      const slide = p.slides[i], need = slideImages(slide);
+      const rows = need.length ? must(await db.from("mk_photos").select("path,fx,fy").in("path", need.map((n) => n.path))) as Any[] : [];
+      const pictures = new Map<string, Picture>();
+      await Promise.all(need.map(async ({ path, half }) => {
+        const row = rows.find((r) => r.path === path), name = half ? halfSize(path) : path;
+        if (!row) return;
+        const bytes = new Uint8Array(await must(await files.download(name))!.arrayBuffer());
+        pictures.set(name, { ...jpegSize(bytes)!, fx: row.fx, fy: row.fy, href: dataUri(bytes) });
+      }));
+      const { bearWhite, bearInk } = await assets();
+      return saveImage(await toJpeg(slideSvg(slide, { brand: st.brand_name, pictures, bearWhite, bearInk })));
+    },
     ig: {
       createItem: async (u, c) => await connected().createItem(u, c),
       createCarousel: async (ids, c) => await connected().createCarousel(ids, c),
@@ -79,6 +103,40 @@ async function tick() {
       permalink: async (id) => await connected().permalink(id),
     },
   });
+}
+
+/** 글에 쓸 수 있는 사진과 종이. 오래 안 쓴 사진이 앞에 온다. */
+async function shelf(): Promise<Shelf> {
+  const rows = must(await db.from("mk_photos").select("kind,path,label,w,h,fx,fy,auto,used_at").eq("status", "ready")
+    .order("used_at", { ascending: true, nullsFirst: true }).order("created_at").limit(200)) as Any[];
+  return {
+    photos: rows.filter((r) => r.kind === "work" && r.auto).slice(0, 60)
+      .map((r) => ({ ...r, recent: !!r.used_at && Date.now() - Date.parse(r.used_at) < 21 * DAY })),
+    papers: rows.filter((r) => r.kind === "paper").map((r) => r.path),
+  };
+}
+
+/** 보관함에 새로 들어온 사진을 AI가 살펴본다. 한 장이라도 처리했으면 true */
+async function describePending(s: Any) {
+  if (!s.anthropic_key) return false;
+  const now = new Date().toISOString();
+  const rows = must(await db.from("mk_photos").select("id,path,w,h,attempts").eq("status", "new").lt("lease_until", now)
+    .order("created_at").limit(4)) as Any[];
+  await Promise.all(rows.map(async (r) => {
+    const got = must(await db.from("mk_photos").update({ lease_until: new Date(Date.now() + 120_000).toISOString() })
+      .eq("id", r.id).eq("status", "new").lt("lease_until", now).select("id")) as Any[];
+    if (!got.length) return;
+    let patch: Any;
+    try {
+      patch = { ...(await describePhoto(publicUrl(halfSize(r.path)), r.w, r.h, s)), status: "ready" };
+    } catch (e) {
+      console.error("photo", (e as Error).message);
+      // 세 번 실패하면 설명 없이 두고, 사용자가 직접 고를 때만 쓴다
+      patch = r.attempts >= 2 ? { status: "ready", auto: false } : { attempts: r.attempts + 1 };
+    }
+    must(await db.from("mk_photos").update({ ...patch, lease_until: "-infinity" }).eq("id", r.id).eq("status", "new").select("id"));
+  }));
+  return rows.length > 0;
 }
 
 /** 60일짜리 토큰을 일주일마다 새로 받아 로그인이 풀리지 않게 한다 */
@@ -122,6 +180,21 @@ function when(v: unknown) {
   return new Date(Math.max(t, Date.now())).toISOString();
 }
 
+function readBrief(v: Any): Brief {
+  const info = [0, 1].map((i) => text(v?.info?.[i], 120).trim());
+  const days = (Array.isArray(v?.days) ? v.days : []).slice(0, 7).map((d: Any) => ({
+    date: String(d.date),
+    classes: (Array.isArray(d.classes) ? d.classes : []).map((c: unknown) => text(c, 60).trim()).filter(Boolean).slice(0, 3),
+  })).filter((d: Any) => d.classes.length);
+  if (!days.length) throw new NeedsUser("수업을 하나 이상 적어 주세요.");
+  if (days.some((d: Any) => !/^\d{4}-\d{2}-\d{2}$/.test(d.date) || !Number.isFinite(Date.parse(d.date)))) throw new NeedsUser("수업 날짜를 확인해 주세요.");
+  return { info, days };
+}
+const weekName = (b: Brief) => {
+  const [, m, d] = b.days.map((x) => x.date).sort()[0].split("-").map(Number);
+  return `${m}월 ${d}일 주간`;
+};
+
 async function editPost(id: unknown, patch: Any, from = EDITABLE) {
   const rows = must(await db.from("mk_posts").update(patch).eq("id", String(id)).in("status", from)
     .lt("lease_until", new Date().toISOString()).select("id")) as Any[];
@@ -132,10 +205,13 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
   async state() {
     const { anthropic_key, ig_token, ig_user_id: _u, owner_key_hash: _o, cron_secret: _c, ...s } = await getSettings();
     const posts = must(await db.from("mk_posts")
-      .select("id,kind,topic,note,scheduled_at,status,caption,cards,images,photos,blog,blog_done,permalink,published_at,error,lease_until")
+      .select("id,kind,topic,note,scheduled_at,status,caption,slides,images,photos,blog,blog_done,permalink,published_at,error,lease_until")
       .order("scheduled_at", { ascending: false }).limit(100)) as Any[];
+    const library = must(await db.from("mk_photos").select("id,kind,path,label,fx,fy,auto,status")
+      .order("created_at", { ascending: false }).limit(300)) as Any[];
     return {
       settings: { ...s, has_ai: !!anthropic_key, has_ig: !!ig_token },
+      library: library.map((p) => ({ ...p, url: publicUrl(p.path), thumb: publicUrl(halfSize(p.path)) })),
       posts: posts.map((p) => ({ ...p, images: (p.images.length ? p.images : p.photos).map(publicUrl), photos: undefined,
         busy: Date.parse(p.lease_until) > Date.now(), lease_until: undefined })),
     };
@@ -145,6 +221,7 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
     for (const k of ["brand_name", "tone"]) if (k in b) patch[k] = text(b[k], 100);
     if ("brand_info" in b) patch.brand_info = text(b.brand_info, 4000);
     if ("keywords" in b) patch.keywords = text(b.keywords, 500);
+    if ("end_text" in b) patch.end_text = text(b.end_text, 60);
     for (const k of ["auto_topic", "paused"]) if (k in b) patch[k] = !!b[k];
     if ("post_time" in b) {
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.post_time)) throw new NeedsUser("시간을 확인해 주세요.");
@@ -168,18 +245,41 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
     await setSettings({ ig_token: null, ig_user_id: null, ig_username: null, ig_expires_at: null, ig_refreshed_at: null, ig_error: null });
   },
   async uploadPhoto(b) {
-    const bytes = Uint8Array.from(atob(String(b.data)), (c) => c.charCodeAt(0));
-    if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new NeedsUser("JPEG 사진만 올릴 수 있어요.");
-    return { path: await saveImage(bytes) };
+    return { path: await saveImage(readJpeg(b.data).bytes) };
+  },
+  async addLibrary(b) {
+    const full = readJpeg(b.data), { bytes, w, h } = readJpeg(b.half), kind = b.kind === "paper" ? "paper" : "work";
+    const path = await saveImage(full.bytes);
+    await saveImage(bytes, halfSize(path));
+    must(await db.from("mk_photos").insert({ kind, path, w, h, status: kind === "paper" ? "ready" : "new" }).select("id"));
+  },
+  async updateLibrary(b) {
+    const patch: Any = { status: "ready" };
+    if ("label" in b) patch.label = text(b.label, 80);
+    if ("auto" in b) patch.auto = !!b.auto;
+    for (const k of ["fx", "fy"]) if (Number.isFinite(b[k])) patch[k] = Math.min(Math.max(b[k], 0), 1);
+    must(await db.from("mk_photos").update(patch).eq("id", String(b.id)).select("id"));
+  },
+  async deleteLibrary(b) {
+    const { path } = must(await db.from("mk_photos").select("path").eq("id", String(b.id)).single()) as Any;
+    const waiting = must(await db.from("mk_posts").select("slides").neq("status", "published")) as Any[];
+    if (waiting.some((p) => p.slides.some((x: Any) => x.paper === path || x.photos.includes(path)))) {
+      throw new NeedsUser("예약된 글에서 쓰고 있는 사진이에요. 그 글이 올라간 뒤에 지워 주세요.");
+    }
+    must(await db.from("mk_photos").delete().eq("id", String(b.id)).select("id"));
+    await files.remove([path, halfSize(path)]);
   },
   async createPost(b) {
     const s = await getSettings();
     const photos = (Array.isArray(b.photos) ? b.photos : []).map(String).filter((p: string) => /^[0-9a-f-]{36}\.jpg$/.test(p)).slice(0, 10);
     if (b.kind === "photo" && !photos.length) throw new NeedsUser("사진을 골라 주세요.");
+    const kind = ["photo", "week"].includes(b.kind) ? b.kind : "card";
+    const brief = kind === "week" ? readBrief(b.brief) : null;
+    if (brief) await setSettings({ week_info: brief.info });
     const slot = b.scheduled_at ? null : nextSlot(Date.now(), s.post_days, s.post_time, await scheduledTimes());
     if (!b.scheduled_at && !slot) throw new NeedsUser("빈 예약 자리가 없어요.");
     must(await db.from("mk_posts").insert({
-      kind: b.kind === "photo" ? "photo" : "card", topic: text(b.topic, 200), note: text(b.note, 2000), photos: b.kind === "photo" ? photos : [],
+      kind, brief, topic: text(b.topic, 200) || (brief ? `${weekName(brief)} 수업 안내` : ""), note: text(b.note, 2000), photos: kind === "photo" ? photos : [],
       scheduled_at: slot ? new Date(slot).toISOString() : when(b.scheduled_at),
     }).select("id"));
   },
@@ -190,8 +290,10 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
       if ([...String(b.caption)].length > 2200) throw new NeedsUser("인스타 글은 2,200자까지 쓸 수 있어요.");
       patch.caption = String(b.caption);
     }
-    if (Array.isArray(b.cards) && b.cards.length) {
-      patch.cards = b.cards.slice(0, 8).map((c: Any) => ({ title: text(c.title, 100), body: text(c.body, 400) }));
+    if (Array.isArray(b.slides)) {
+      const saved = must(await db.from("mk_posts").select("slides").eq("id", String(b.id)).single()) as Any;
+      const library = must(await db.from("mk_photos").select("path").eq("kind", "work")) as Any[];
+      patch.slides = mergeSlides(saved.slides, b.slides, new Set(library.map((p) => p.path)));
       patch.images = [];
       patch.status = "rendering";
     }
@@ -205,7 +307,7 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
       scheduled_at: when(p.scheduled_at) }, ["failed"]);
   },
   async rewritePost(b) {
-    await editPost(b.id, { status: "new", caption: "", cards: [], images: [], blog: null, attempts: 0, error: null,
+    await editPost(b.id, { status: "new", caption: "", slides: [], images: [], blog: null, attempts: 0, error: null,
       next_try_at: new Date().toISOString() }, ["ready"]);
   },
   async deletePost(b) {
@@ -242,7 +344,7 @@ Deno.serve(async (req) => {
     if (!Object.hasOwn(actions, body.action)) return reply({ error: "알 수 없는 요청이에요." }, 400);
     const result = await actions[body.action](body);
     // 화면을 보고 있을 때는 1분을 기다리지 않고 바로 다음 단계를 진행한다
-    if (body.action !== "uploadPhoto") background(tick());
+    if (!["uploadPhoto", "addLibrary"].includes(body.action)) background(tick());
     return reply(result ?? { ok: true });
   } catch (e) {
     if (e instanceof NeedsUser) return reply({ error: e.message }, 400);
