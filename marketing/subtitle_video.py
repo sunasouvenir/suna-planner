@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 W, H = 1080, 1350
-# 글자마다가 아니라 줄마다 각진 흰 상자를 깐다(BorderStyle 3). 상자 여백은 Outline 값이다.
+# 글자마다가 아니라 줄마다 각진 흰 상자를 깐다(BorderStyle 3). 상자 여백은 자막마다 xbord(옆)와 ybord(위아래)로 준다.
 FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 STYLE = ("[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1350\nWrapStyle: 0\n\n[V4+ Styles]\n"
          "Format: Name,Fontname,Fontsize,PrimaryColour,OutlineColour,BackColour,Bold,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding\n"
@@ -22,7 +22,7 @@ def subtitles(rows):
     out = STYLE
     for start, end, text in rows:
         text = text.replace("\\", "").replace("{", "(").replace("}", ")").replace("\n", "\\N")
-        out += f"Dialogue: {clock(start)},{clock(end)},s,{{\\fad(200,200)}}{text}\n"
+        out += f"Dialogue: {clock(start)},{clock(end)},s,{{\\fad(200,200)\\xbord22\\ybord1}}{text}\n"
     return out
 
 
