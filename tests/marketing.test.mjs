@@ -155,9 +155,9 @@ const box = (re, svg) => [...svg.matchAll(re)].map((m) => m.slice(1).map(Number)
 test("수업 수, 사진 비율, 글 길이가 달라도 글씨와 작품이 화면 안에 있고 겹치지 않는다", () => {
   const longName = "봄꽃 가득한 정원을 그리는 아크릴 원데이 클래스";
   let cards = 0;
-  for (const style of ["wall", "wall-light", "magazine"]) for (const r of [0.5, 0.75, 1, 1.33, 2.2]) for (const name of ["튤립 정물", longName]) {
+  for (const style of ["wall", "magazine"]) for (const r of [0.5, 0.75, 1, 1.33, 2.2]) for (const name of ["튤립 정물", longName]) {
     const library = photos.map((p, i) => ({ ...p, w: Math.round(600 * Math.sqrt(i % 2 ? r : 1 / r)), h: 600 }));
-    const kit = { brand: "수나공방", photos: new Map(library.map((p) => [p.path, p])), bearWhite: "", bearInk: "", picture: (p, half) => { const q = library.find((x) => x.path === p); return { href: p, w: q.w * (half ? 1 : 2), h: q.h * (half ? 1 : 2) }; } };
+    const kit = { brand: "수나공방", photos: new Map(library.map((p) => [p.path, p])), bearWhite: "", picture: (p, half) => { const q = library.find((x) => x.path === p); return { href: p, w: q.w * (half ? 1 : 2), h: q.h * (half ? 1 : 2) }; } };
     const sets = [1, 2, 3].flatMap((n) => [[1, 2, 3, 4, 5, 6], [0, 2, 0, 3, 0, 4], []].map((picks) => week({ cover_photo: 5, class_photos: picks }, { style, library,
       brief: { info: ["오전반\n10:00–12:00\n30,000원", "오후반\n14:00–16:00\n30,000원"], days: ["2026-12-28", "2027-01-02"].map((date) => ({ date, classes: Array(n).fill(name) })) } })));
     sets.push(...[(i) => i + 2, () => 0].map((photo) => infoSlides({ title: "석고 부케 오래 두는 방법", title_en: "Caring for Your Plaster Bouquet", cover_photo: 1,
@@ -183,7 +183,7 @@ test("수업 수, 사진 비율, 글 길이가 달라도 글씨와 작품이 화
       });
     });
   }
-  assert.ok(cards > 1000, String(cards));
+  assert.ok(cards > 700, String(cards));
 });
 
 test("작게 거는 작품은 절반 크기 파일을, 화면을 채우는 사진은 원래 크기를 쓴다", () => {
@@ -202,7 +202,7 @@ test("JPEG 크기를 읽고 다른 파일은 거른다", () => {
 test("카드 글자는 줄바꿈되고 특수문자가 안전하다", () => {
   assert.ok(wrap("가나다라마바사 ".repeat(10).trim(), 50, 880).length > 1);
   assert.deepEqual(wrap("벽에 걸 때는 두 곳을 고정하기", 31, 235), ["벽에 걸 때는", "두 곳을 고정하기"]);
-  const kit = { brand: "수나<공방>", photos: new Map(), picture: () => null, bearWhite: "", bearInk: "" };
+  const kit = { brand: "수나<공방>", photos: new Map(), picture: () => null, bearWhite: "" };
   for (const style of ["wall", "magazine"]) {
     const slides = info(3, { style }).map((x) => ({ ...x, title: "<b>&\"", body: "🌿끝 3개", head: "봄 Class" }));
     const all = slides.map((_, i) => slideSvg(slides, i, style, kit)).join("");
@@ -239,7 +239,7 @@ test("다음 달 수업을 적으면 마지막 장의 흰 캔버스에 들어가
     const next = { month: `2027-${String(m).padStart(2, "0")}`, classes: [1, 2, 3, 4].map((n) => ({ name: `수업 ${n} 아주 긴 이름의 만들기`, note: `설명 ${n}` })) };
     const s = week({ cover_photo: 0, class_photos: [] }, { brief: { ...WEEK, next } }), i = s.length - 1;
     assert.deepEqual([s[i].title, s[i].names.length], [`${m}월 수업`, 4]);
-    const svg = slideSvg(s, i, "wall", { brand: "", photos: new Map(), picture: () => null, bearWhite: "", bearInk: "" });
+    const svg = slideSvg(s, i, "wall", { brand: "", photos: new Map(), picture: () => null, bearWhite: "" });
     const [, x, size, name] = svg.match(/translate\((\d+) \d+\) rotate\(90\)"><text[^>]*font-size="(\d+)"[^>]*>([A-Z]+)</);
     const long = [...name].reduce((n, c) => n + CAPS[c.charCodeAt(0) - 65] / 100, 0) * size;
     assert.ok(long <= 840 && +x + size * 0.7 <= 1008, `${name} ${long}`);

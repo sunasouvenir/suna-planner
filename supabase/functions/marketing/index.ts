@@ -79,8 +79,8 @@ async function tick() {
         const bytes = new Uint8Array(await must(await files.download(name))!.arrayBuffer());
         loaded.set(name, { ...jpegSize(bytes)!, href: dataUri(bytes) });
       }));
-      const { bearWhite, bearInk } = await assets();
-      return saveImage(await toJpeg(slideSvg(p.slides, i, p.style, { brand: st.brand_name, photos, bearWhite, bearInk,
+      const { bearWhite } = await assets();
+      return saveImage(await toJpeg(slideSvg(p.slides, i, p.style, { brand: st.brand_name, photos, bearWhite,
         picture: (path, half) => loaded.get(half ? halfSize(path) : path)! })));
     },
     ig: {

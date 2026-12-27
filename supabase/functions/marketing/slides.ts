@@ -1,6 +1,6 @@
 // 카드 한 벌을 어떤 장으로 나눌지 정한다. 그리는 일은 cards.ts가 한다.
 
-export const STYLES = ["wall", "wall-light", "magazine"] as const;
+export const STYLES = ["wall", "magazine"] as const;
 export type Style = typeof STYLES[number];
 export type Slide = {
   type: "cover" | "day" | "tip" | "end";

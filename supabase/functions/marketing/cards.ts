@@ -7,14 +7,11 @@ import { halfSize, type Slide, type Style } from "./slides.ts";
 
 export type Photo = { w: number; h: number; fx: number; fy: number };
 export type Picture = { href: string; w: number; h: number };
-export type Kit = { brand: string; photos: Map<string, Photo>; picture: (path: string, half: boolean) => Picture; bearWhite: string; bearInk: string };
+export type Kit = { brand: string; photos: Map<string, Photo>; picture: (path: string, half: boolean) => Picture; bearWhite: string };
 
 const W = 1080, H = 1350, WHITE = "#fff";
 const EN = "Archivo Wide", BOLD = "Suna Title", LIGHT = "Pretendard";
-const WALLS = {
-  wall: { wall: "#2F4A3E", floor: "#263C33", ink: "#F3F1EA", shadow: 0.05, dark: true },
-  "wall-light": { wall: "#DDE0DC", floor: "#C9CCC7", ink: "#15181A", shadow: 0.028, dark: false },
-};
+const GREEN = { wall: "#2F4A3E", floor: "#263C33", ink: "#F3F1EA", shadow: 0.05 };
 const L = 72, R = 1008;                            // 좌우 여백
 const TOP = 286, BOTTOM = 1102, FLOOR = 1206;      // 작품을 거는 높이와 바닥선
 const EYE = (TOP + BOTTOM) / 2;                    // 글만 있는 장의 가운데 높이
@@ -101,7 +98,7 @@ function photo(path: string, kit: Kit, x: number, y: number, w: number, h: numbe
 }
 
 // ---------- 전시 벽 ----------
-type Wall = typeof WALLS[keyof typeof WALLS];
+type Wall = typeof GREEN;
 type Frame = { x: number; y: number; w: number; h: number };
 const ratio = (path: string, kit: Kit) => { const p = kit.photos.get(path)!; return Math.min(Math.max(p.w / p.h, 0.6), 1.7); };
 
@@ -110,9 +107,9 @@ function hang(path: string, kit: Kit, c: Wall, { x, y, w, h }: Frame) {
   for (let i = 0; i < 9; i++) out += `<rect x="${x + 10 - i * 2.4}" y="${y + 24 - i * 1.6}" width="${w - 20 + i * 4.8}" height="${h - 14 + i * 4.6}" rx="${2 + i * 2.4}" fill="#000" fill-opacity="${c.shadow}"/>`;
   return out + (path ? photo(path, kit, x, y, w, h) : rect(x, y, w, h, "#FBFBF9"));
 }
-/** 이름이 겹치는 아래쪽만 어둡게(밝은 벽에서는 밝게) 해서 어떤 사진에서도 읽히게 한다 */
-const dim = ({ x, y, w, h }: Frame, c: Wall) =>
-  `<defs><linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.dark ? "#000" : c.wall}" stop-opacity="0"/><stop offset="1" stop-color="${c.dark ? "#000" : c.wall}" stop-opacity="${c.dark ? 0.55 : 0.85}"/></linearGradient></defs><rect x="${x}" y="${y + h - 150}" width="${w}" height="150" fill="url(#d)"/>`;
+/** 이름이 겹치는 아래쪽만 어둡게 해서 밝은 사진에서도 읽히게 한다 */
+const dim = ({ x, y, w, h }: Frame) =>
+  `<defs><linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient></defs><rect x="${x}" y="${y + h - 150}" width="${w}" height="150" fill="url(#d)"/>`;
 /** 첫 장 오른쪽에서 둘째 장 왼쪽으로 넘어가는 표지 그림의 자리. 첫 장 기준 좌표 */
 function crossing(path: string, kit: Kit): Frame & { rest: number } {
   const r = ratio(path, kit), w = Math.round(Math.min(850, (BOTTOM - TOP) * r)), h = Math.round(w / r), rest = Math.round(w * 0.318);
@@ -141,7 +138,7 @@ function gallery(works: { path: string; name: string }[], others: string[], x0: 
   const frames = sizes.map((s) => { const h = Math.round(s.h * shrink), f = { x: Math.round(x), y: BOTTOM - h, w: Math.round(s.w * shrink), h }; x += f.w + gap; return f; });
   const { z, rows } = nameplates(works.map((w) => w.name), frames.map((f) => works.length === 1 ? room : f.w), big);
   const end = BOTTOM + z * 0.5 + (Math.max(...rows.map((l) => l.length)) - 1) * z * 1.3;
-  return works.map((w, i) => hang(w.path, kit, c, frames[i]) + dim(frames[i], c)).join("") + rows.map((l, i) => plate(l, frames[i].x, z, c)).join("") +
+  return works.map((w, i) => hang(w.path, kit, c, frames[i]) + dim(frames[i])).join("") + rows.map((l, i) => plate(l, frames[i].x, z, c)).join("") +
     (others.length ? alsoToday(others, x0, end + 62, room, c) : "");
 }
 const alsoToday = (names: string[], x: number, y: number, room: number, c: Wall) =>
@@ -170,7 +167,7 @@ function wallCard(slides: Slide[], i: number, kit: Kit, c: Wall) {
 
   if (s.type === "cover") {
     const at = lead ? crossing(lead, kit) : null, room = at ? at.x - L - 44 : R - L, z = at ? 56 : 88;
-    if (at) out += hang(lead, kit, c, at) + (slides[1]?.type === "day" && slides[1].photos[0] === lead ? dim(at, c) : "");
+    if (at) out += hang(lead, kit, c, at) + (slides[1]?.type === "day" && slides[1].photos[0] === lead ? dim(at) : "");
     const title = balance(s.title, z, room, BOLD).slice(0, 5), lh = z * 1.32;
     out += lines(title, L, TOP + z - 4, z, lh, { font: BOLD, ...ink, ls: -1 });
     let y = TOP + z - 4 + (title.length - 1) * lh + 82;
@@ -180,7 +177,7 @@ function wallCard(slides: Slide[], i: number, kit: Kit, c: Wall) {
       rows.forEach((l, k) => out += line(l, L, y + k * LABEL_LH, k ? 27 : LABEL, { ...ink, soft: k > 0 }));
       y += rows.length * LABEL_LH + 38;
     }
-    return out + bear(c.dark ? kit.bearWhite : kit.bearInk, 182, FLOOR + 62, 220) + line(clean(kit.brand), R, FLOOR + 86, 32, { font: BOLD, ...ink, anchor: "end" });
+    return out + bear(kit.bearWhite, 182, FLOOR + 62, 220) + line(clean(kit.brand), R, FLOOR + 86, 32, { font: BOLD, ...ink, anchor: "end" });
   }
 
   let x0 = L, names = s.names, photos = s.photos, at: ReturnType<typeof crossing> | null = null, shared = false;
@@ -191,7 +188,7 @@ function wallCard(slides: Slide[], i: number, kit: Kit, c: Wall) {
     shared = s.type === "day" && photos[0] === lead;
     if (shared) {
       const { z, rows } = nameplates([names[0]], [names.length > 1 ? x0 - L - 36 : R - L], names.length === 1);
-      out += dim({ ...at, x: at.x - W }, c) + plate(rows[0], L, z, c);
+      out += dim({ ...at, x: at.x - W }) + plate(rows[0], L, z, c);
       names = names.slice(1); photos = photos.slice(1);
     }
   }
@@ -228,14 +225,14 @@ function wallCard(slides: Slide[], i: number, kit: Kit, c: Wall) {
     });
     const m = heading(s.right), size = Math.min(150, Math.floor(h / (width(m.t, 1, m.font) - 0.04)));
     return out + `<g transform="translate(${f.x + f.w + 72} ${TOP}) rotate(90)"><text x="0" y="0" font-family="${m.font}" font-weight="800" font-size="${size}" fill="${c.ink}" fill-opacity=".3">${esc(m.t)}</text></g>` +
-      bear(c.dark ? kit.bearWhite : kit.bearInk, 838, FLOOR + 62, 180);
+      bear(kit.bearWhite, 838, FLOOR + 62, 180);
   }
   // 다음 달 수업이 없으면 비어 있는 캔버스
   const f = { x: L, y: BOTTOM - 690, w: 552, h: 690 }, tx = f.x + f.w + 44;
   const title = wrap(s.title, 44, R - tx + 20, BOLD), body = clean(s.body) ? wrap(s.body, 30, R - tx) : [];
   const y = f.y + f.h - title.length * 58 - (body.length ? 14 + body.length * 44 : 0);
   return out + hang("", kit, c, f) + lines(title, tx, y + 44, 44, 58, { font: BOLD, ...ink }) + lines(body, tx, y + title.length * 58 + 14 + 30, 30, 44, ink) +
-    bear(c.dark ? kit.bearWhite : kit.bearInk, 830, FLOOR + 62, 220);
+    bear(kit.bearWhite, 830, FLOOR + 62, 220);
 }
 
 // ---------- 잡지 ----------
@@ -274,11 +271,11 @@ function magazineCard(slides: Slide[], i: number, kit: Kit) {
     if (clean(body)) stack(wrap(body, 32, room), 32, 48);
     if (s.type !== "end") stack(balance(s.title, 52, room, BOLD), 52, 66, { font: BOLD, ls: -1 });
   }
-  return (main ? photo(main, kit, 0, 0, W, H) + shade(y) : rect(0, 0, W, H, WALLS.wall.wall)) + out;
+  return (main ? photo(main, kit, 0, 0, W, H) + shade(y) : rect(0, 0, W, H, GREEN.wall)) + out;
 }
 
 export function slideSvg(slides: Slide[], i: number, style: Style, kit: Kit): string {
-  const body = style === "magazine" ? magazineCard(slides, i, kit) : wallCard(slides, i, kit, WALLS[style]);
+  const body = style === "magazine" ? magazineCard(slides, i, kit) : wallCard(slides, i, kit, GREEN);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${body}</svg>`;
 }
 
@@ -286,7 +283,7 @@ export function slideSvg(slides: Slide[], i: number, style: Style, kit: Kit): st
 export function slideFiles(slides: Slide[], i: number, style: Style, photos: Map<string, Photo>): string[] {
   const files = new Set<string>();
   slideSvg(slides, i, style, {
-    brand: "", bearWhite: "", bearInk: "", photos,
+    brand: "", bearWhite: "", photos,
     picture: (path, half) => { files.add(half ? halfSize(path) : path); const p = photos.get(path)!; return { href: "", w: half ? p.w : p.w * 2, h: half ? p.h : p.h * 2 }; },
   });
   return [...files];
