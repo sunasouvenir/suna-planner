@@ -56,8 +56,8 @@ def frame_rate(src):
     return rate if b and 23 <= a / b <= 60 else "30"
 
 
-def make(src, rows, dst, fx=0.5, fy=0.5, start=0.0, length=60.0, mute=False, y=0.12):
-    """rows는 [[시작 초, 끝 초, "자막"], …]. 줄은 \\n으로 나눈다. y는 자막 중심의 높이(0이 맨 위, 1이 맨 아래)."""
+def make(src, rows, dst, fx=0.5, fy=0.5, start=0.0, length=60.0, mute=False, y=0.165, music=None):
+    """rows는 [[시작 초, 끝 초, "자막"], …]. 줄은 \\n으로 나눈다. y는 자막 중심의 높이(0이 맨 위, 1이 맨 아래). music을 주면 원본 소리 대신 쓴다."""
     with tempfile.TemporaryDirectory() as d:
         rate = frame_rate(src)
         inputs = []
@@ -69,7 +69,14 @@ def make(src, rows, dst, fx=0.5, fy=0.5, start=0.0, length=60.0, mute=False, y=0
             chain.append(f"[{i}:v]format=rgba,fade=in:d={FADE}:alpha=1,fade=out:st={b - a - FADE}:d={FADE}:alpha=1,setpts=PTS+{a}/TB[c{i}]")
             chain.append(f"[v{i - 1}][c{i}]overlay=(W-w)/2:H*{y}-h/2:eof_action=pass[v{i}]")
         chain.append(f"[v{len(rows)}]format=yuv420p[out]")
-        audio = ["-an"] if mute else ["-map", "0:a:0?", "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "128k"]
+        sound = "0:a:0?"
+        if music:
+            total = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", src],
+                                         check=True, capture_output=True, text=True).stdout)
+            seconds, sound = min(total - start, length), "[music]"
+            inputs += ["-i", music]
+            chain.append(f"[{len(rows) + 1}:a]loudnorm=I=-14:TP=-1.5,atrim=0:{seconds},afade=out:st={seconds - 1}:d=1[music]")
+        audio = ["-an"] if mute else ["-map", sound, "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "128k"]
         # 인스타 조건: H.264, 앞쪽 moov, 편집 목록 없음. 저장소 한도 50MB에 맞춰 전송률을 제한한다.
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", str(start), "-t", str(length), "-i", src, *inputs,
                         "-filter_complex", ";".join(chain), "-map", "[out]", *audio,
@@ -84,10 +91,12 @@ if __name__ == "__main__":
     a.add_argument("out")
     a.add_argument("--fx", type=float, default=0.5, help="자를 때 가로 중심 0~1")
     a.add_argument("--fy", type=float, default=0.5, help="자를 때 세로 중심 0~1")
-    a.add_argument("--y", type=float, default=0.12, help="자막 중심의 높이 0~1")
+    a.add_argument("--y", type=float, default=0.165, help="자막 중심의 높이 0~1")
     a.add_argument("--start", type=float, default=0)
     a.add_argument("--length", type=float, default=60)
-    a.add_argument("--mute", action="store_true")
+    sound = a.add_mutually_exclusive_group()
+    sound.add_argument("--mute", action="store_true")
+    sound.add_argument("--music", help="원본 소리 대신 넣을 음악 파일")
     a = a.parse_args()
     with open(a.captions, encoding="utf-8") as f:
-        make(a.video, json.load(f), a.out, a.fx, a.fy, a.start, a.length, a.mute, a.y)
+        make(a.video, json.load(f), a.out, a.fx, a.fy, a.start, a.length, a.mute, a.y, a.music)

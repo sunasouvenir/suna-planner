@@ -49,7 +49,7 @@ select status_code, content from net._http_response where id = <요청 번호>;
 
 1. "특별수업" 폴더의 사진으로 위와 같이 표지 사진을 넣습니다.
 2. 그날 메모에 있는 사실만으로 자막을 `[[0, 3, "자막"], …]` 모양의 JSON 파일로 적습니다. 메모에 없는 이야기나 아이 이름은 쓰지 않습니다.
-3. `python3 marketing/subtitle_video.py 영상 자막.json 결과.mp4`로 자막을 넣습니다. 자막은 작품을 가리지 않게 화면 위쪽에 놓입니다. 장면을 보고 작품과 겹치면 `--y`로 높이를 바꿉니다. 아이 목소리나 저작권 있는 음악을 빼야 하면 `--mute`를 붙입니다.
+3. `python3 marketing/subtitle_video.py 영상 자막.json 결과.mp4`로 자막을 넣습니다. 자막은 작품을 가리지 않게 화면 위쪽에 놓입니다. 장면을 보고 작품과 겹치면 `--y`로 높이를 바꿉니다. 아이 목소리나 저작권 있는 음악을 빼야 하면 `--mute`를, 다른 음악으로 바꾸려면 `--music 음악.wav`를 붙입니다.
 4. `{"action":"fileTicket","type":"mp4"}`로 받은 주소에 결과 파일을 `content-type: video/mp4`로 PUT 합니다.
 5. `createPost`에 `kind: "story"`, `style: "magazine"`과 받은 영상 경로 `videos: ["….mp4"]`를 넣어 글을 만들고, 나머지는 다른 글과 같이 씁니다.
 
