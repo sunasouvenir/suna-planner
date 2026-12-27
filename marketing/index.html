@@ -61,7 +61,8 @@ details{margin-top:12px;border-top:1px solid var(--line);padding-top:4px}
 summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:500}
 .notice{background:var(--tint);border-radius:10px;padding:12px 14px;margin:0 0 16px}
 .empty{text-align:center;color:var(--soft);padding:40px 0}
-#toast{position:fixed;left:16px;right:16px;bottom:20px;margin:auto;max-width:480px;background:var(--ink);color:var(--bg);border-radius:10px;padding:14px 16px;z-index:9}
+form[inert]{opacity:.55}
+#toast{pointer-events:none;position:fixed;left:16px;right:16px;bottom:20px;margin:auto;max-width:480px;background:var(--ink);color:var(--bg);border-radius:10px;padding:14px 16px;z-index:9}
 ol{padding-left:22px}
 .thumbs button,.grid button,.swap button{padding:0;border:0;background:none;cursor:pointer;flex:none;border-radius:8px}
 .day{display:grid;grid-template-columns:76px 1fr;gap:10px;align-items:start;margin:0 0 8px}
@@ -232,12 +233,13 @@ async function api(action, body = {}) {
   if (!r.ok) throw new Error(j.error || "문제가 생겼어요. 다시 해 주세요.");
   return j;
 }
-/** 버튼을 잠그고 실행한 뒤 목록을 새로 읽는다 */
+/** 버튼과 입력 칸을 잠그고 실행한 뒤 목록을 새로 읽는다. 기다리는 동안 적은 내용이 지워지지 않게 한다. */
 async function run(btn, fn, done) {
-  btn.disabled = true;
+  const form = btn.form ?? btn;
+  btn.disabled = form.inert = true;
   try { await fn(); await load(); if (done) toast(done); return true; }
   catch (e) { toast(e.message); return false; }
-  finally { btn.disabled = false; }
+  finally { btn.disabled = form.inert = false; }
 }
 const fmt = (iso) => new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 // 기기 시간대와 상관없이 한국 시간으로 다룬다

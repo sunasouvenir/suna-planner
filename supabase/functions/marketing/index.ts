@@ -192,9 +192,12 @@ const weekName = (b: Brief) => {
 };
 
 async function editPost(id: unknown, patch: Any, from = EDITABLE) {
+  const before = must(await db.from("mk_posts").select("images").eq("id", String(id)).maybeSingle()) as Any;
   const rows = must(await db.from("mk_posts").update(patch).eq("id", String(id)).in("status", from)
     .lt("lease_until", new Date().toISOString()).select("id")) as Any[];
   if (!rows.length) throw new NeedsUser("지금 작업 중이거나 이미 올라간 글이에요. 잠시 뒤 다시 해 주세요.");
+  // 카드를 새로 그리면 옛 카드 파일은 지운다. 못 지워도 고친 내용은 이미 저장됐다.
+  if (patch.images && before.images.length) await files.remove(before.images);
 }
 
 const actions: Record<string, (b: Any) => Promise<unknown>> = {
