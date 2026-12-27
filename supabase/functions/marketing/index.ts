@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { advance, NeedsUser, nextSlot, type Post } from "./core.ts";
 import { type Photo, type Picture, slideFiles, slideSvg } from "./cards.ts";
 import { instagram, refreshToken, whoAmI } from "./instagram.ts";
-import { assets, dataUri, toJpeg } from "./render.ts";
+import { assets, dataUri, tired, toJpeg } from "./render.ts";
 import { type Brief, halfSize, jpegSize, mergeSlides, relabel, STYLES } from "./slides.ts";
 import { describePhoto, type Shelf, writeDraft } from "./writer.ts";
 
@@ -65,6 +65,7 @@ async function tick() {
     const rows = must(await db.from("mk_posts").update(fields).eq("id", post.id).eq("lease_until", post.lease_until).select("id"));
     if (!rows!.length) throw new Error("다른 작업이 먼저 처리했어요.");
   };
+  if (post.status === "rendering" && tired()) return await save({});
   const connected = () => {
     if (!s.ig_token || !s.ig_user_id) throw new NeedsUser("설정에서 인스타그램을 먼저 연결해 주세요.");
     return instagram(s.ig_token, s.ig_user_id);

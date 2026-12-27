@@ -8,6 +8,11 @@ const ASSETS = Deno.env.get("MARKETING_ASSETS") ?? "https://sunasouvenir.github.
 type Loaded = { fontBuffers: Uint8Array[]; bearWhite: string; bearInk: string };
 let ready: Promise<Loaded> | null = null;
 
+// Edge Function의 CPU 제한(2초)은 요청마다가 아니라 켜져 있는 동안의 합계다.
+// 많이 쓴 서버가 카드를 더 그리면 도중에 꺼지므로, 다음에 켜지는 서버로 넘긴다.
+let spent = 0;
+export const tired = () => spent > Number(Deno.env.get("MARKETING_CPU_MS") ?? 700);
+
 async function get(url: string) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`글꼴을 불러오지 못했어요 (${r.status})`);
@@ -22,13 +27,18 @@ async function load(): Promise<Loaded> {
     `${CDN}/pretendard@1.3.9/dist/public/static/alternative/Pretendard-Light.ttf`,
     `${ASSETS}/SunaTitle-Bold.otf`, `${ASSETS}/ArchivoWide-ExtraBold.ttf`,
   ].map(get));
+  const start = performance.now();
   await initWasm(wasm);
+  spent += performance.now() - start;
   return { fontBuffers, bearWhite: dataUri(white, "png"), bearInk: dataUri(ink, "png") };
 }
 export const assets = () => ready ??= load().catch((e) => { ready = null; throw e; });
 
 export async function toJpeg(svg: string): Promise<Uint8Array> {
   const { fontBuffers } = await assets();
+  const start = performance.now();
   const img = new Resvg(svg, { font: { fontBuffers, defaultFontFamily: "Pretendard", loadSystemFonts: false } }).render();
-  return new Uint8Array(jpeg.encode({ data: Buffer.from(img.pixels), width: img.width, height: img.height }, 90).data);
+  const out = new Uint8Array(jpeg.encode({ data: Buffer.from(img.pixels), width: img.width, height: img.height }, 90).data);
+  spent += performance.now() - start;
+  return out;
 }

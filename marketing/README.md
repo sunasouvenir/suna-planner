@@ -23,7 +23,12 @@
 카드를 그릴 때 `marketing/assets`의 글꼴과 그림을 GitHub Pages에서 불러오므로, 이 폴더가 먼저 공개되어 있어야 합니다. 다른 곳에 두면 함수의 `MARKETING_ASSETS` 환경 변수에 주소를 넣습니다.
 
 1. 마이그레이션 SQL을 적용합니다.
-2. 함수를 `marketing` 이름으로 배포합니다. 함수가 접속 열쇠를 직접 확인하므로 JWT 확인은 끕니다(`--no-verify-jwt`).
+2. 함수를 `marketing` 이름으로 배포합니다. 함수가 접속 열쇠를 직접 확인하므로 JWT 확인은 끕니다(`--no-verify-jwt`). 지금 서버에는 아래 한 줄만 올려 두었습니다. 코드를 고치면 커밋 주소를 바꿔 다시 배포해야 반영됩니다.
+
+   ```ts
+   import "https://raw.githubusercontent.com/sunasouvenir/suna-planner/<커밋>/supabase/functions/marketing/index.ts";
+   ```
+
 3. 무작위로 만든 긴 접속 열쇠의 해시를 저장합니다. 열쇠 원문은 저장소에 올리지 않습니다.
 
    ```sql
@@ -39,12 +44,15 @@
        url := 'https://<프로젝트>.supabase.co/functions/v1/marketing',
        headers := jsonb_build_object('Content-Type', 'application/json',
          'x-cron-secret', (select cron_secret from public.mk_settings)),
-       body := '{}'::jsonb)
+       body := '{}'::jsonb,
+       timeout_milliseconds := 30000)   -- 쉬던 함수가 깨어나는 데 몇 초 걸린다
    $$);
    ```
 
 5. `marketing/index.html`의 `API` 값을 함수 주소로 맞춥니다.
 6. 화면의 설정에서 공방 정보, Claude API 키, 인스타그램 토큰을 넣습니다.
+
+서버 함수의 CPU 제한(2초)은 켜져 있는 동안 그린 카드 전체에 합산됩니다. 그래서 700ms를 넘게 쓴 서버는 카드를 더 그리지 않고 다음 서버에 넘깁니다. 이 값은 `MARKETING_CPU_MS`로 바꿀 수 있습니다.
 
 ## 테스트
 
