@@ -9,7 +9,7 @@ W, H = 1080, 1350
 FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 STYLE = ("[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1350\nWrapStyle: 0\n\n[V4+ Styles]\n"
          "Format: Name,Fontname,Fontsize,PrimaryColour,OutlineColour,BackColour,Bold,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding\n"
-         "Style: s,Suna Title,80,&H00FFFFFF,&H64000000,&H00000000,0,1,3,0,2,80,80,110,1\n\n[Events]\nFormat: Start,End,Style,Text\n")
+         "Style: s,Suna Title,80,&H00FFFFFF,&H38000000,&H00000000,0,1,4,0,2,80,80,110,1\n\n[Events]\nFormat: Start,End,Style,Text\n")
 
 
 def clock(t):
@@ -25,12 +25,20 @@ def subtitles(rows):
     return out
 
 
+def frame_rate(src):
+    """원본 속도를 그대로 쓰되 인스타가 받는 23~60프레임을 벗어나면 30으로 바꾼다."""
+    rate = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate", "-of", "csv=p=0", src],
+                          check=True, capture_output=True, text=True).stdout.strip().strip(",")
+    a, b = map(int, rate.split("/"))
+    return rate if b and 23 <= a / b <= 60 else "30"
+
+
 def make(src, rows, dst, fx=0.5, fy=0.5, start=0.0, length=60.0, mute=False):
     with tempfile.TemporaryDirectory() as d:
         with open(os.path.join(d, "s.ass"), "w", encoding="utf-8") as f:
             f.write(subtitles(rows))
         fit = (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}:(iw-ow)*{fx}:(ih-oh)*{fy},"
-               f"fps=30,ass={d}/s.ass:fontsdir={FONTS},format=yuv420p")
+               f"fps={frame_rate(src)},ass={d}/s.ass:fontsdir={FONTS},format=yuv420p")
         audio = ["-an"] if mute else ["-map", "0:a:0?", "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "128k"]
         # 인스타 조건: H.264, 앞쪽 moov, 편집 목록 없음. 저장소 한도 50MB에 맞춰 전송률을 제한한다.
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", str(start), "-i", src, "-t", str(length), "-map", "0:v:0", "-vf", fit,
