@@ -110,9 +110,9 @@ function hang(path: string, kit: Kit, c: Wall, { x, y, w, h }: Frame) {
   for (let i = 0; i < 9; i++) out += `<rect x="${x + 10 - i * 2.4}" y="${y + 24 - i * 1.6}" width="${w - 20 + i * 4.8}" height="${h - 14 + i * 4.6}" rx="${2 + i * 2.4}" fill="#000" fill-opacity="${c.shadow}"/>`;
   return out + (path ? photo(path, kit, x, y, w, h) : rect(x, y, w, h, "#FBFBF9"));
 }
-/** 이름이 겹치는 아래쪽만 살짝 어둡게 해서 밝은 사진에서도 읽히게 한다 */
-const dim = ({ x, y, w, h }: Frame) =>
-  `<defs><linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient></defs><rect x="${x}" y="${y + h - 150}" width="${w}" height="150" fill="url(#d)"/>`;
+/** 이름이 겹치는 아래쪽만 어둡게(밝은 벽에서는 밝게) 해서 어떤 사진에서도 읽히게 한다 */
+const dim = ({ x, y, w, h }: Frame, c: Wall) =>
+  `<defs><linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.dark ? "#000" : c.wall}" stop-opacity="0"/><stop offset="1" stop-color="${c.dark ? "#000" : c.wall}" stop-opacity="${c.dark ? 0.55 : 0.85}"/></linearGradient></defs><rect x="${x}" y="${y + h - 150}" width="${w}" height="150" fill="url(#d)"/>`;
 /** 첫 장 오른쪽에서 둘째 장 왼쪽으로 넘어가는 표지 그림의 자리. 첫 장 기준 좌표 */
 function crossing(path: string, kit: Kit): Frame & { rest: number } {
   const r = ratio(path, kit), w = Math.round(Math.min(850, (BOTTOM - TOP) * r)), h = Math.round(w / r), rest = Math.round(w * 0.318);
@@ -141,7 +141,7 @@ function gallery(works: { path: string; name: string }[], others: string[], x0: 
   const frames = sizes.map((s) => { const h = Math.round(s.h * shrink), f = { x: Math.round(x), y: BOTTOM - h, w: Math.round(s.w * shrink), h }; x += f.w + gap; return f; });
   const { z, rows } = nameplates(works.map((w) => w.name), frames.map((f) => works.length === 1 ? room : f.w), big);
   const end = BOTTOM + z * 0.5 + (Math.max(...rows.map((l) => l.length)) - 1) * z * 1.3;
-  return works.map((w, i) => hang(w.path, kit, c, frames[i]) + dim(frames[i])).join("") + rows.map((l, i) => plate(l, frames[i].x, z, c)).join("") +
+  return works.map((w, i) => hang(w.path, kit, c, frames[i]) + dim(frames[i], c)).join("") + rows.map((l, i) => plate(l, frames[i].x, z, c)).join("") +
     (others.length ? alsoToday(others, x0, end + 62, room, c) : "");
 }
 const alsoToday = (names: string[], x: number, y: number, room: number, c: Wall) =>
@@ -170,7 +170,7 @@ function wallCard(slides: Slide[], i: number, kit: Kit, c: Wall) {
 
   if (s.type === "cover") {
     const at = lead ? crossing(lead, kit) : null, room = at ? at.x - L - 44 : R - L, z = at ? 56 : 88;
-    if (at) out += hang(lead, kit, c, at) + (slides[1]?.type === "day" && slides[1].photos[0] === lead ? dim(at) : "");
+    if (at) out += hang(lead, kit, c, at) + (slides[1]?.type === "day" && slides[1].photos[0] === lead ? dim(at, c) : "");
     const title = balance(s.title, z, room, BOLD).slice(0, 5), lh = z * 1.32;
     out += lines(title, L, TOP + z - 4, z, lh, { font: BOLD, ...ink, ls: -1 });
     let y = TOP + z - 4 + (title.length - 1) * lh + 82;
@@ -191,7 +191,7 @@ function wallCard(slides: Slide[], i: number, kit: Kit, c: Wall) {
     shared = s.type === "day" && photos[0] === lead;
     if (shared) {
       const { z, rows } = nameplates([names[0]], [names.length > 1 ? x0 - L - 36 : R - L], names.length === 1);
-      out += dim({ ...at, x: at.x - W }) + plate(rows[0], L, z, c);
+      out += dim({ ...at, x: at.x - W }, c) + plate(rows[0], L, z, c);
       names = names.slice(1); photos = photos.slice(1);
     }
   }
@@ -255,13 +255,20 @@ function magazineCard(slides: Slide[], i: number, kit: Kit) {
   const size = [104, 88, 74].find((z) => wrap(t, z, room, font).length <= 2 && longestWord(t, z, font) <= room) ?? 60;
   const head = balance(t, size, room, font).slice(0, 3), base = 1216;
   out += lines(head, 55, base - (head.length - 1) * size, size, size, { font, ls: -3 }) + rect(60, 1246, 960, 2, WHITE, 0.75) +
-    line(clean(s.left), 60, 1294, 30) + line(clean(s.right), 1020, 1294, 30, { anchor: "end" });
+    line(clean(s.left), 60, 1294, 30) + line(s.type === "end" ? "" : clean(s.right), 1020, 1294, 30, { anchor: "end" });
 
   // 제목 위에 아래에서부터 쌓는다
   let y = base - (head.length - 1) * size - size * 0.69 - 44;
   const stack = (list: string[], z: number, lh: number, style: TextStyle = {}) => { out += lines(list, 60, y - (list.length - 1) * lh, z, lh, style); y -= list.length * lh + 14; };
-  if (s.names.length) stack(s.names.map((n) => wrap(n, 34, room)[0]), 34, 50);
-  else if (s.info.length) stack(s.info.map((b) => wrap(clean(b).replace(/\n/g, "  "), 34, room)[0]), 34, 50);
+  if (s.names.length) {
+    const z = [48, 42, 36].find((v) => s.names.every((n) => width(clean(n), v, BOLD) <= room)) ?? 32;
+    stack(s.names.map((n) => wrap(n, z, room, BOLD)[0]), z, z * 1.36, { font: BOLD, ls: -1 });
+  }
+  else if (s.info.length) {
+    stack(s.info.map((b) => wrap(clean(b).replace(/\n/g, "  "), 34, room)[0]), 34, 50);
+    // "이번 주 수업"은 영어 제목과 같은 말이라 적지 않고, "12월의 이야기"는 함께 적는다
+    if (/ Stories$/.test(s.head)) stack(balance(s.title, 52, room, BOLD), 52, 66, { font: BOLD, ls: -1 });
+  }
   else {
     const body = s.type === "end" ? s.body.replace(/\n/g, " ") : s.body;
     if (clean(body)) stack(wrap(body, 32, room), 32, 48);
