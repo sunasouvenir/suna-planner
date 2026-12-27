@@ -94,7 +94,7 @@ function growTufts(dt, now) {
     if (s.t !== want) { if (now) { s.t = want; s.s = want ? 1 : 0; } else if (s.t && s.s > 0) { s.s = Math.max(0, s.s - dt * 7); tuftBusy = true; } else { s.t = want; s.s = 0; tuftBusy = true; } }
     else if (want && s.s < 1) { s.s = now ? 1 : Math.min(1, s.s + dt * (2.2 + s.rank * 2)); tuftBusy = true; }
     if (!s.t || s.s <= 0) continue;
-    const e = s.s < 1 ? s.s * (1 + .5 * Math.sin(s.s * Math.PI)) : 1; _o.position.set(s.x, heightAt(s.x, s.z) - .02, s.z); _o.rotation.set(0, s.yaw, 0); _o.scale.setScalar(s.k * e); _o.updateMatrix(); tuftM[s.t].setMatrixAt(cnt[s.t]++, _o.matrix);
+    const e = s.s < 1 ? s.s * (1 + .5 * Math.sin(s.s * Math.PI)) : 1; _o.position.set(s.x, heightAt(s.x, s.z) - .02, s.z); _o.rotation.set(0, s.yaw, 0); _o.scale.setScalar(s.k * e * 1.3); _o.updateMatrix(); tuftM[s.t].setMatrixAt(cnt[s.t]++, _o.matrix);
   }
   for (const t in cnt) { tuftM[t].count = cnt[t]; tuftM[t].instanceMatrix.needsUpdate = true; }
 }
@@ -154,8 +154,8 @@ let wallMat;
   g.cyl(8.9, y + .85, -5, 1.15, 1.7, '#d98a6a', { rx: Math.PI, g: PR.taper }); g.cyl(8.9, y + 1.75, -5, 1.3, .4, '#e39a7a'); g.cyl(8.9, y + 1.95, -5, 1.1, .1, '#5a4030');
   g.tube([[6.6, y + .12, 7.4], [8, y + .2, 6.3], [9.6, y + .1, 5]], .05, .11, '#b9c2c2', 6); g.tube([[6.6, y + .12, 7.4], [8.2, y + .2, 6.6], [9.7, y + .1, 5.1]], .05, .11, '#a5b0b0', 6);
   g.tube([[-9.6, y + .2, 4.4], [-8.4, y + .24, 5.4]], .2, .16, '#c08457', 8); g.ball(-7.4, y + .2, 6.25, .62, '#aeb8b8', { sx: 1.7, sy: .22, ry: -.7 });
-  const m = new THREE.Mesh(g.done(), MAT.far); m.castShadow = m.receiveShadow = true; table.add(m);
-  const pot = new THREE.Mesh(geoOf('fitP', 1), MAT.far); pot.position.set(8.9, y + 1.95, -5); pot.scale.setScalar(1.9); pot.castShadow = true; table.add(pot);
+  const m = new THREE.Mesh(g.done(), MAT.far); m.castShadow = m.receiveShadow = true; m.scale.setScalar(1.45); m.position.y = TABLE_Y * -.45; table.add(m);
+  const pot = new THREE.Mesh(geoOf('fitP', 1), MAT.far); pot.position.set(12.9, y + 2.83, -7.25); pot.scale.setScalar(2.75); pot.castShadow = true; table.add(pot);
 }
 
 /* ---------- 유리병 속 층 ---------- */
@@ -181,7 +181,7 @@ function pourLayers(a, b) { // 0..1 쏟아지는 정도
 const glassMat = (side, k) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side, uniforms: { k: { value: k }, tint: { value: new THREE.Color('#dff3ee') }, night: { value: 0 } },
   vertexShader: 'varying vec3 n,v,o;void main(){o=position;n=normalize(normalMatrix*normal);vec4 p=modelViewMatrix*vec4(position,1.);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
   fragmentShader: `varying vec3 n,v,o;uniform float k,night;uniform vec3 tint;void main(){vec3 m=normalize(n);float f=pow(1.-abs(dot(m,normalize(v))),2.3);
-    float a=smoothstep(.09,.0,abs(m.x+.62)-.05)+.55*smoothstep(.05,.0,abs(m.x+.42)-.012)+.5*smoothstep(.06,.0,abs(m.x-.74)-.02);a*=smoothstep(-2.6,-.4,o.y)*smoothstep(6.8,3.9,o.y);
+    float a=smoothstep(.09,.0,abs(m.x+.62)-.05)+.55*smoothstep(.05,.0,abs(m.x+.42)-.012)+.5*smoothstep(.06,.0,abs(m.x-.74)-.02);a*=smoothstep(-2.6,-.4,o.y)*smoothstep(6.,3.2,o.y);
     gl_FragColor=vec4(mix(tint,vec3(1.),.35+f*.65),(.035+f*.6+a*.27)*k*(1.-night*.5));
     #include <colorspace_fragment>
   }` });
@@ -195,11 +195,11 @@ function buildGlass() {
   const ring = (r, y, t = .07) => { const m = new THREE.Mesh(new THREE.TorusGeometry(r, t, 8, 90), GL.edge); m.rotation.x = Math.PI / 2; m.position.y = y; m.renderOrder = 10; glassG.add(m); };
   const V = W.vessel;
   if (V === 'jar') {
-    lathe([[0, -3.16], [3, -3.16], [4.75, -3.12], [5.26, -2.6], [5.32, -1.4], [5.32, 1], [5.32, 2.6], [5.3, 4.2], [4.95, 5.25], [4.2, 6], [3.85, 6.45], [3.82, 7], [3.86, 7.4]]); ring(3.92, 7.4, .13); ring(4.75, -3.1, .05);
-    const side = new THREE.MeshLambertMaterial({ map: corkTex }), c = new THREE.Mesh(new THREE.CylinderGeometry(3.98, 3.62, 1.9, 60), [side, new THREE.MeshLambertMaterial({ map: corkTex, color: '#ffeeda' }), side]); c.position.y = 7.75; c.castShadow = true; lid.add(c);
+    lathe([[0, -3.16], [3, -3.16], [4.75, -3.12], [5.26, -2.6], [5.32, -1.4], [5.32, 1], [5.32, 2], [5.3, 3.4], [4.95, 4.45], [4.2, 5.2], [3.85, 5.65], [3.82, 6.1], [3.86, 6.5]]); ring(3.92, 6.5, .13); ring(4.75, -3.1, .05);
+    const side = new THREE.MeshLambertMaterial({ map: corkTex }), c = new THREE.Mesh(new THREE.CylinderGeometry(3.98, 3.62, 1.9, 60), [side, new THREE.MeshLambertMaterial({ map: corkTex, color: '#ffeeda' }), side]); c.position.y = 6.85; c.castShadow = true; lid.add(c);
   } else if (V === 'bowl') { const p = [[0, -3.16], [2.4, -3.16], [3.2, -3.1]]; for (let i = 0; i <= 12; i++) { const y = mix(-2.9, 5.1, i / 12); p.push([Math.sqrt(28.9 - (y - 1.2) ** 2), y]); } lathe(p); ring(p[p.length - 1][0], 5.1, .12); ring(3.1, -3.08, .05); }
   else {
-    const h = 5.3, r = .45, L = [], y1 = 6.4; for (const [cx, cz, a0] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let i = 0; i <= 8; i++) { const a = (a0 + i / 8) * Math.PI / 2; L.push([cx * (h - r) + Math.cos(a) * r, cz * (h - r) + Math.sin(a) * r]); }
+    const h = 5.3, r = .45, L = [], y1 = 5.7; for (const [cx, cz, a0] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let i = 0; i <= 8; i++) { const a = (a0 + i / 8) * Math.PI / 2; L.push([cx * (h - r) + Math.cos(a) * r, cz * (h - r) + Math.sin(a) * r]); }
     const U2 = L.filter((p, i) => !i || Math.hypot(p[0] - L[i - 1][0], p[1] - L[i - 1][1]) > 1e-6); two(polyWall(U2, -3.16, y1));
     const loop = y => { const c = new THREE.CatmullRomCurve3(U2.map(p => new THREE.Vector3(p[0], y, p[1])), true, 'catmullrom', 0); const m = new THREE.Mesh(new THREE.TubeGeometry(c, 220, .07, 6, true), GL.edge); m.renderOrder = 10; return m; };
     glassG.add(loop(y1), loop(-3.1)); for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, y1 + 3.1, 6), GL.edge); m.position.set(a * 5.17, (y1 - 3.1) / 2, b * 5.17); m.renderOrder = 10; glassG.add(m); }

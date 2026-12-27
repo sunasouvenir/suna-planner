@@ -63,8 +63,8 @@ function makeAtlas() {
     }
   });
   cell(3, (g, m) => { // 콩짜개덩굴: 콩 반쪽
-    g.fillStyle = grad(g, '#3f8a42', '#79bf5b'); g.fillRect(0, 0, S, S);
-    g.fillStyle = 'rgba(214,240,170,.55)'; g.beginPath(); g.ellipse(104, 96, 34, 52, .3, 0, TAU); g.fill();
+    g.fillStyle = grad(g, '#1f6b3c', '#3f9a55'); g.fillRect(0, 0, S, S);
+    g.fillStyle = 'rgba(196,236,176,.6)'; g.beginPath(); g.ellipse(104, 96, 34, 52, .3, 0, TAU); g.fill();
     outline(m, t => 104 * Math.pow(Math.sin(Math.PI * Math.pow(t, .9)), .5));
   });
   cell(4, (g, m) => { // 푸밀라: 작은 하트 잎
@@ -231,7 +231,7 @@ const BUILD = {
       for (let j = 0; j <= k; j++) for (const s of j === k ? [0] : [-1, 1]) G.leaf({ x: pts[j][0], y: pts[j][1], z: pts[j][2], yaw: yaw + s * 1.2 + (R() - .5) * .5, pitch: .45 + R() * .25, bend: .6, len: size * (.85 + R() * .4), wid: size * .86, cell, seg: 2, fold: .1, tint: R() > .5 ? '#fff' : '#e2ecd8' });
     }
   },
-  bean: (G, R) => BUILD.creep(G, R, CELL.bean, 6, 1.15, .27, .08, '#7a8a4e'),
+  bean: (G, R) => BUILD.creep(G, R, CELL.bean, 6, 1.1, .36, .16, '#7a8a4e'),
   pumi: (G, R) => BUILD.creep(G, R, CELL.pumi, 7, 1.15, .32, .3, '#8a6a48'),
   sanho(G, R) {
     const top = 1.75; G.sway = .5; G.tube([[0, 0, 0], [.05, .6, .03], [-.03, 1.2, 0], [0, top, 0]], .075, .045, '#8a6248');
@@ -329,19 +329,19 @@ const BUILD = {
   m7(G, R, s) { const c = ['#e9e4d8', '#c9c6bd', '#b2b4b0']; for (let i = 0; i < 3; i++) G.ball((R() - .5) * .26, .05, (R() - .5) * .26, .08 + R() * .07, c[(i + s) % 3], { sy: .6, sx: 1.2, ry: R() * 3 }); }
 };
 const KIND = {
-  fitP: { cat: 'plant', n: '분홍 피토니아', rad: .8, h: 1.2, cut: '줄기 삽목', d: '분홍 잎맥이 그물처럼 고와요', pink: 1 },
-  fitW: { cat: 'plant', n: '흰 피토니아', rad: .8, h: 1.2, cut: '줄기 삽목', d: '흰 잎맥이 그물처럼 고와요' },
+  fitP: { cat: 'plant', n: '분홍 피토니아', mini: 1.5, rad: .8, h: 1.2, cut: '줄기 삽목', d: '분홍 잎맥이 그물처럼 고와요', pink: 1 },
+  fitW: { cat: 'plant', n: '흰 피토니아', mini: 1.5, rad: .8, h: 1.2, cut: '줄기 삽목', d: '흰 잎맥이 그물처럼 고와요' },
   sela: { cat: 'plant', n: '셀라기넬라', rad: .9, h: 1.3, cut: '줄기 삽목', d: '습도를 좋아하는 부채꼴 잎', wet: 1 },
-  bean: { cat: 'plant', n: '콩짜개덩굴', rad: .9, h: .4, cut: '줄기 나누기', d: '돌을 타고 기어요', wet: 1 },
+  bean: { cat: 'plant', n: '콩짜개덩굴', mini: 1.35, sink: -.17, rad: .9, h: .5, cut: '줄기 나누기', d: '돌을 타고 기어요', wet: 1 },
   pumi: { cat: 'plant', n: '푸밀라', rad: .9, h: .5, cut: '줄기 삽목', d: '바닥을 덮는 덩굴' },
   pepe: { cat: 'plant', n: '페페로미아', rad: .8, h: 1.2, cut: '잎·줄기 삽목', d: '도톰한 줄무늬 잎' },
   masak: { cat: 'plant', n: '오색마삭줄', rad: .8, h: 1.4, cut: '줄기 삽목', d: '분홍·흰·초록이 섞인 잎', pink: 1 },
   syng: { cat: 'plant', n: '싱고니움', rad: .9, h: 2, cut: '줄기 삽목', d: '화살촉 모양 잎', tall: 1 },
   sanho: { cat: 'plant', n: '무늬 산호수', rad: .8, h: 2.1, cut: '줄기 삽목', d: '작은 나무 같은 모습', tall: 1 },
-  palm: { cat: 'plant', n: '테이블야자', rad: 1, h: 3.6, cut: '포기 나누기', d: '숲의 키 큰 나무 역할', tall: 1 },
-  rock: { cat: 'deco', n: '이끼 돌', rad: .9, h: .9, sink: .1 }, lava: { cat: 'deco', n: '화산석', rad: .75, h: 1.1, sink: .1 }, wood: { cat: 'deco', n: '유목', rad: 1.1, h: .9 }, shell: { cat: 'deco', n: '조개', rad: .55, h: .5 }, step: { cat: 'deco', n: '디딤돌', rad: 1.1, h: .2 },
-  house: { cat: 'deco', n: '작은 집', rad: 1, h: 2.1, sink: .08 }, bench: { cat: 'deco', n: '벤치', rad: .75, h: 1 }, bridge: { cat: 'deco', n: '나무다리', rad: 1.2, h: 1 }, lamp: { cat: 'deco', n: '돌 등불', rad: .45, h: 1.8 }, shroom: { cat: 'deco', n: '버섯', rad: .6, h: 1 }, fence: { cat: 'deco', n: '울타리', rad: 1.1, h: .9 },
-  snail: { cat: 'guest', n: '달팽이', rad: .6, h: .8 }, butterfly: { cat: 'guest', n: '나비', rad: .5, h: 1.9 }, frog: { cat: 'guest', n: '개구리', rad: .5, h: 1 }, rabbit: { cat: 'guest', n: '토끼', rad: .55, h: 1.6 }, bird: { cat: 'guest', n: '뱁새', rad: .45, h: .9 }, bear: { cat: 'guest', n: '리본 곰', rad: .95, h: 2 }
+  palm: { cat: 'plant', n: '테이블야자', mini: 1.12, rad: 1, h: 3.6, cut: '포기 나누기', d: '숲의 키 큰 나무 역할', tall: 1 },
+  rock: { cat: 'deco', n: '이끼 돌', mini: 1.3, rad: .9, h: .9, sink: .1 }, lava: { cat: 'deco', n: '화산석', rad: .75, h: 1.1, sink: .1 }, wood: { cat: 'deco', n: '유목', rad: 1.1, h: .9 }, shell: { cat: 'deco', n: '조개', rad: .55, h: .5 }, step: { cat: 'deco', n: '디딤돌', rad: 1.1, h: .2 },
+  house: { cat: 'deco', n: '작은 집', mini: 1.3, rad: 1, h: 2.1, sink: .08 }, bench: { cat: 'deco', n: '벤치', rad: .75, h: 1 }, bridge: { cat: 'deco', n: '나무다리', rad: 1.2, h: 1 }, lamp: { cat: 'deco', n: '돌 등불', mini: 1.35, rad: .45, h: 1.8 }, shroom: { cat: 'deco', n: '버섯', mini: 1.45, rad: .6, h: 1 }, fence: { cat: 'deco', n: '울타리', rad: 1.1, h: .9 },
+  snail: { cat: 'guest', n: '달팽이', rad: .6, h: .8 }, butterfly: { cat: 'guest', n: '나비', rad: .5, h: 1.9 }, frog: { cat: 'guest', n: '개구리', rad: .5, h: 1 }, rabbit: { cat: 'guest', n: '토끼', rad: .55, h: 1.6 }, bird: { cat: 'guest', n: '뱁새', rad: .45, h: .9 }, bear: { cat: 'guest', n: '리본 곰', mini: 1.25, rad: .95, h: 2 }
 };
 const geoCache = {};
 const geoOf = (k, v = 0) => geoCache[k + v] || (geoCache[k + v] = (() => { const G = new Geo(); BUILD[k](G, rng(v * 97 + k.length * 31 + 11), v); return G.done(); })());
