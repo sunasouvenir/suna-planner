@@ -27,6 +27,7 @@ async function load(): Promise<Loaded> {
     `${CDN}/@resvg/resvg-wasm@2.6.2/index_bg.wasm`,
     `${ASSETS}/bear-white.png`, `${ASSETS}/bear-ink.png`,
     `${CDN}/pretendard@1.3.9/dist/public/static/alternative/Pretendard-Light.ttf`,
+    `${CDN}/pretendard@1.3.9/dist/public/static/alternative/Pretendard-Medium.ttf`,
     `${ASSETS}/SunaTitle-Bold.otf`, `${ASSETS}/ArchivoWide-ExtraBold.ttf`,
   ].map((url) => get(url)));
   const start = performance.now();

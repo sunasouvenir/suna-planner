@@ -1,12 +1,13 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { advance, buildCaption, NeedsUser, nextSlot, type Post } from "./core.ts";
-import { type Photo, type Picture, slideFiles, slideSvg } from "./cards.ts";
+import { hasLeaf, type Photo, type Picture, slideFiles, slideSvg } from "./cards.ts";
 import { expires, instagram, refreshToken, whoAmI } from "./instagram.ts";
 import { assets, dataUri, tired, toJpeg } from "./render.ts";
 import { type Brief, halfSize, jpegSize, mergeSlides, relabel, STYLES } from "./slides.ts";
 import { PHOTO_JOB, readDraft, type Shelf, writingJob } from "./writer.ts";
 
 const BUCKET = "mk-images";
+const LEAF = "9f7c9696-735f-40d7-8733-10bf9d1f542f.jpg"; // marketing/assets/leaf.jpg를 올려 둔 파일
 const DAY = 24 * 3600_000;
 const EDITABLE = ["new", "rendering", "ready", "failed"];
 const CORS = {
@@ -79,12 +80,15 @@ async function tick() {
         const bytes = new Uint8Array(await must(await files.download(name))!.arrayBuffer());
         loaded.set(name, { ...jpegSize(bytes)!, href: dataUri(bytes) });
       }));
+      const leaf = i === 0 && p.style === "wall" && hasLeaf(p.slides) && !photos.has(p.slides[0].photos[0]) ? dataUri(new Uint8Array(await must(await files.download(LEAF))!.arrayBuffer())) : "";
       const { bearWhite, bearInk } = await assets();
-      return saveImage(await toJpeg(slideSvg(p.slides, i, p.style, { brand: st.brand_name, photos, bearWhite, bearInk,
+      return saveImage(await toJpeg(slideSvg(p.slides, i, p.style, { brand: st.brand_name, photos, bearWhite, bearInk, leaf,
         picture: (path, half) => loaded.get(half ? halfSize(path) : path)! })));
     },
     ig: {
       createItem: async (u, c) => await connected().createItem(u, c),
+      createVideo: async (u) => await connected().createVideo(u),
+      createReel: async (u, cover, c) => await connected().createReel(u, cover, c),
       createCarousel: async (ids, c) => await connected().createCarousel(ids, c),
       status: async (id) => await connected().status(id),
       publish: async (id) => await connected().publish(id),
@@ -120,15 +124,18 @@ async function scheduledTimes() {
   return rows.map((r) => Date.parse(r.scheduled_at));
 }
 
-/** 앞으로 7일 안에 비어 있는 예약 자리를 채운다. 주제는 클로드가 정한다. */
+/**
+ * 한 주의 마지막 자리(기본 금요일)가 비어 있으면 교육 미술 지식 글로 채운다. 주제는 클로드가 정한다.
+ * 앞의 두 자리는 수업 작품과 특별수업 자료가 있어야 하므로 비워 둔다.
+ */
 async function fillSlots(s: Any) {
   if (!s.auto_topic || s.paused || !s.ig_token) return;
-  const now = Date.now(), taken = await scheduledTimes();
-  for (let slot; (slot = nextSlot(now, s.post_days, s.post_time, taken)) && slot < now + 7 * DAY; taken.push(slot)) {
+  const now = Date.now(), taken = await scheduledTimes(), last = [...s.post_days].sort((a: number, b: number) => (a + 6) % 7 - (b + 6) % 7).slice(-1);
+  for (let slot; (slot = nextSlot(now, last, s.post_time, taken)) && slot < now + 7 * DAY; taken.push(slot)) {
     // 같은 자리에는 항상 같은 id를 써서 동시에 실행돼도 하나만 만들어진다
     const h = await sha256(`slot:${slot}`);
     const id = `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
-    must(await db.from("mk_posts").upsert({ id, kind: "card", scheduled_at: new Date(slot).toISOString() },
+    must(await db.from("mk_posts").upsert({ id, kind: "card", style: "note", scheduled_at: new Date(slot).toISOString() },
       { onConflict: "id", ignoreDuplicates: true }).select("id"));
   }
 }
@@ -149,7 +156,11 @@ function readBrief(v: Any): Brief {
   })).filter((d: Any) => d.classes.length);
   if (!days.length) throw new NeedsUser("수업을 하나 이상 적어 주세요.");
   if (days.some((d: Any) => !/^\d{4}-\d{2}-\d{2}$/.test(d.date) || !Number.isFinite(Date.parse(d.date)))) throw new NeedsUser("수업 날짜를 확인해 주세요.");
-  return { info, days };
+  const classes = (Array.isArray(v?.next?.classes) ? v.next.classes : []).slice(0, 4)
+    .map((c: Any) => ({ name: text(c?.name, 40).trim(), note: text(c?.note, 40).trim() })).filter((c: Any) => c.name);
+  if (!v?.next?.month) return { info, days };
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(v.next.month)) throw new NeedsUser("다음 달을 확인해 주세요.");
+  return { info, days, next: { month: v.next.month, classes } };
 }
 const weekName = (b: Brief) => {
   const [, m, d] = b.days.map((x) => x.date).sort()[0].split("-").map(Number);
@@ -217,6 +228,31 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
     await saveImage(bytes, halfSize(path));
     must(await db.from("mk_photos").insert({ path, w, h }).select("id"));
   },
+  /** 클로드가 드라이브 사진을 보관함에 넣을 때 쓰는 한 번짜리 업로드 주소. source(드라이브 파일 id)가 이미 있으면 주지 않는다. */
+  async photoTicket(b) {
+    const source = text(b.source, 200);
+    if (!source) throw new NeedsUser("source를 적어 주세요.");
+    if (must(await db.from("mk_photos").select("id").eq("source", source)).length) return { exists: true };
+    const path = `${crypto.randomUUID()}.jpg`;
+    const [full, half] = await Promise.all([path, halfSize(path)].map(async (p) => must(await files.createSignedUploadUrl(p))!.signedUrl));
+    return { path, full, half };
+  },
+  /** 완성된 파일을 그대로 올리는 한 번짜리 주소. 나온 path를 createPost의 photos(jpg)나 videos(mp4)에 적는다. */
+  async fileTicket(b) {
+    if (b.type !== "jpg" && b.type !== "mp4") throw new NeedsUser("type은 jpg나 mp4로 적어 주세요.");
+    const path = `${crypto.randomUUID()}.${b.type}`;
+    return { path, url: must(await files.createSignedUploadUrl(path))!.signedUrl };
+  },
+  /** photoTicket의 두 주소에 올린 사진을 보관함에 등록한다 */
+  async photoDone(b) {
+    const path = String(b.path), source = text(b.source, 200);
+    if (!/^[0-9a-f-]{36}\.jpg$/.test(path) || !source) throw new NeedsUser("path와 source를 확인해 주세요.");
+    const [full, half] = await Promise.all([path, halfSize(path)].map(async (p) => jpegSize(new Uint8Array(await must(await files.download(p))!.arrayBuffer()))));
+    if (!full?.w || !half?.w) throw new NeedsUser("JPEG 사진만 올릴 수 있어요.");
+    const at = (v: unknown) => Number.isFinite(v) ? Math.min(Math.max(v as number, 0), 1) : 0.5;
+    must(await db.from("mk_photos").insert({ path, source, w: half.w, h: half.h, label: text(b.label, 80), fx: at(b.fx), fy: at(b.fy),
+      auto: b.auto === true, status: "ready" }).select("id"));
+  },
   async updateLibrary(b) {
     const patch: Any = { status: "ready" };
     if ("label" in b) patch.label = text(b.label, 80);
@@ -237,15 +273,31 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
     const s = await getSettings();
     const photos = (Array.isArray(b.photos) ? b.photos : []).map(String).filter((p: string) => /^[0-9a-f-]{36}\.jpg$/.test(p)).slice(0, 10);
     if (b.kind === "photo" && !photos.length) throw new NeedsUser("사진을 골라 주세요.");
-    const kind = ["photo", "week"].includes(b.kind) ? b.kind : "card";
-    const brief = kind === "week" ? readBrief(b.brief) : null;
-    if (brief) await setSettings({ week_info: brief.info });
+    const kind = ["photo", "week", "story"].includes(b.kind) ? b.kind : "card";
+    const videos: string[] = ["photo", "story"].includes(kind) && Array.isArray(b.videos) ? b.videos.map(String) : [];
+    if (videos.some((v) => !/^[0-9a-f-]{36}\.mp4$/.test(v)) || (kind === "story" && videos.length !== 1)) throw new NeedsUser("영상을 먼저 올려 주세요.");
+    const reel = kind === "photo" && b.reel === true;
+    if (reel && (photos.length !== 1 || videos.length !== 1)) throw new NeedsUser("릴스에는 표지 한 장과 영상 하나를 넣어 주세요.");
+    if (kind === "photo" && photos.length + videos.length > 10) throw new NeedsUser("한 글에는 열 장까지 넣을 수 있어요.");
+    for (const p of [...(kind === "photo" ? photos : []), ...videos]) {
+      if ((await files.info(p)).error) throw new NeedsUser("아직 올라오지 않은 파일이 있어요.");
+    }
+    // 완성된 글이 함께 오면 클로드가 쓸 차례를 건너뛴다
+    const caption = kind === "photo" ? String(b.caption ?? "").trim() : "";
+    if ([...caption].length > 2200) throw new NeedsUser("인스타 글은 2,200자까지 쓸 수 있어요.");
+    const brief = kind === "week" || (kind === "story" && b.brief) ? readBrief(b.brief) : null;
+    if (brief && kind === "week") await setSettings({ week_info: brief.info });
     const slot = b.scheduled_at ? null : nextSlot(Date.now(), s.post_days, s.post_time, await scheduledTimes());
     if (!b.scheduled_at && !slot) throw new NeedsUser("빈 예약 자리가 없어요.");
-    must(await db.from("mk_posts").insert({
-      kind, brief, style: STYLES.includes(b.style) ? b.style : "wall", topic: text(b.topic, 200) || (brief ? `${weekName(brief)} 수업 안내` : ""), note: text(b.note, 2000), photos: kind === "photo" ? photos : [],
+    const row = must(await db.from("mk_posts").insert({
+      kind, brief, videos, reel, ...(caption && { caption, images: photos, status: "ready" }), style: kind === "story" ? "magazine" : STYLES.includes(b.style) ? b.style : "wall", topic: text(b.topic, 200) || (brief ? `${weekName(brief)} 수업 안내` : ""), note: text(b.note, 2000), photos: kind === "photo" ? photos : [],
       scheduled_at: slot ? new Date(slot).toISOString() : when(b.scheduled_at),
-    }).select("id"));
+    }).select("id").single()) as Any;
+    return { id: row.id };
+  },
+  /** 준비된 글 하나를 지금, 또는 scheduled_at에 올린다. 업로드를 멈춰 둔 상태는 그대로이고 다른 글은 올라가지 않는다. */
+  async publishOne(b) {
+    await editPost(b.id, { solo: true, scheduled_at: when(b.scheduled_at ?? new Date().toISOString()), next_try_at: new Date().toISOString() }, ["ready"]);
   },
   /** 클로드가 할 일을 하나씩 준다. 설명이 없는 사진이 먼저이고, 그다음 아직 쓰지 않은 글이다. */
   async toWrite() {
@@ -310,9 +362,9 @@ const actions: Record<string, (b: Any) => Promise<unknown>> = {
   },
   async deletePost(b) {
     const rows = must(await db.from("mk_posts").delete().eq("id", String(b.id)).in("status", EDITABLE)
-      .lt("lease_until", new Date().toISOString()).select("photos,images")) as Any[];
+      .lt("lease_until", new Date().toISOString()).select("photos,images,videos")) as Any[];
     if (!rows.length) throw new NeedsUser("지금 작업 중이거나 이미 올라간 글이에요. 잠시 뒤 다시 해 주세요.");
-    const paths = [...new Set([...rows[0].photos, ...rows[0].images])] as string[];
+    const paths = [...new Set([...rows[0].photos, ...rows[0].images, ...rows[0].videos])] as string[];
     if (paths.length) await files.remove(paths);
   },
   async blogDone(b) {
