@@ -16,7 +16,7 @@ function attract(){
  for(let i=0;i<150;i++)Race.tick(1/30);$('pause').hidden=true
 }
 function cover(text=''){
- screen('cover',`<div class="in"><h1><i>종</i> 쳤다!</h1><p>안 보이면 달리고,<br>토끼 선생님이 나타나면 꾹 눌러 걸어요.</p><div class="row"><button class="ticket main" id="soloBtn">혼자 달리기</button>${canRoom?'<button class="ticket" id="roomBtn">우리 반 게임하기</button>':''}</div><div class="best"></div></div>`)
+ screen('cover',`<div class="in"><h1><i>종</i> 쳤다!</h1><p>안 보이면 달리고,<br>토끼 선생님이 나타나면 꾹 눌러 걸어요.</p><div class="row"><button class="ticket main" id="soloBtn">혼자 달리기</button>${canRoom?'<button class="ticket" id="roomBtn">우리 반 게임하기</button>':'<claude-share></claude-share>'}</div><div class="best"></div></div>`)
  const b=store.get('best',0);document.querySelector('.best').textContent=text||(b?'내 최고 기록 '+Awards.time(b):'')
  $('soloBtn').onclick=()=>{Sound.play('chime');pick({title:'누구로 달릴까요?',go:'달리러 가기',back:cover,done(p){me=p;store.set('me',{pet:p.pet,style:p.style});if(store.get('seen',0))run();else how(()=>{store.set('seen',1);run()},'종 치기')}})}
  if(canRoom)$('roomBtn').onclick=()=>{Sound.play('chime');Room.openHost()}
