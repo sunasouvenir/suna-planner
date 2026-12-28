@@ -1,10 +1,10 @@
 // 카드 디자인(SVG). 1080×1350, 인스타 4:5 비율.
 // 전시 벽(wall): 이어지는 벽에 작품을 걸고, 표지 그림이 둘째 장으로 넘어간다.
-// 표지가 두 장이면 첫 장은 초록 벽 대신 나뭇잎 사진을 깔고, 둘째 장부터 벽이 시작된다.
+// 표지가 두 장이면 첫 장은 메인 사진(없으면 나뭇잎)에 수업 이름을 나열하고, 둘째 장부터 벽이 시작된다.
 // 넘길 때 그림이 위아래로 움직이지 않도록 모든 작품의 밑선을 BOTTOM에 맞춘다.
 // 잡지(magazine): 사진 한 장을 꽉 채우고 제목을 아래에 놓는다.
 // 노트(note): Class Film 표지와 같은 베이지 종이에 글을 크게 쓰고, 그림은 액자 없이 아래쪽에 바닥까지 채운다.
-// 제목은 굵게(영문 Archivo Wide, 한글 Suna Title), 나머지는 얇게(Pretendard Light), 작품 이름은 그 중간(Pretendard SemiBold).
+// 제목은 굵게(영문 Archivo Wide, 한글 Suna Title), 나머지는 얇게(Pretendard Light), 수업 목록과 한마디는 조금 굵게(Pretendard Medium).
 import { halfSize, type Slide, type Style } from "./slides.ts";
 
 export type Photo = { w: number; h: number; fx: number; fy: number };
@@ -109,9 +109,6 @@ function hang(path: string, kit: Kit, c: Wall, { x, y, w, h }: Frame) {
   for (let i = 0; i < 9; i++) out += `<rect x="${x + 10 - i * 2.4}" y="${y + 24 - i * 1.6}" width="${w - 20 + i * 4.8}" height="${h - 14 + i * 4.6}" rx="${2 + i * 2.4}" fill="#000" fill-opacity="${c.shadow}"/>`;
   return out + (path ? photo(path, kit, x, y, w, h) : rect(x, y, w, h, "#FBFBF9"));
 }
-/** 이름이 겹치는 아래쪽만 어둡게 해서 밝은 사진에서도 읽히게 한다 */
-const dim = ({ x, y, w, h }: Frame) =>
-  `<defs><linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient></defs><rect x="${x}" y="${y + h - 150}" width="${w}" height="150" fill="url(#d)"/>`;
 /** 첫 장 오른쪽에서 둘째 장 왼쪽으로 넘어가는 표지 그림의 자리. 첫 장 기준 좌표 */
 function crossing(path: string, kit: Kit): Frame & { rest: number } {
   const r = ratio(path, kit), w = Math.round(Math.min(850, (BOTTOM - TOP) * r)), h = Math.round(w / r), rest = Math.round(w * 0.318);
@@ -120,28 +117,16 @@ function crossing(path: string, kit: Kit): Frame & { rest: number } {
 const LABEL = 33, LABEL_LH = 44;
 const lines = (list: string[], x: number, y: number, size: number, lh: number, style: TextStyle) => list.map((l, i) => line(l, x, y + i * lh, size, style)).join("");
 
-/** 이름표의 글씨 크기와 줄. 수업이 하나인 날은 크게 적고, 이름이 모두 한 줄에 들어가는 가장 큰 크기를 고른다. */
-function nameplates(names: string[], rooms: number[], big: boolean) {
-  const sizes = big ? [58, 50, 44, 38] : [38, LABEL];
-  const z = sizes.find((v) => names.every((n, i) => width(clean(n), v, BOLD) <= rooms[i])) ?? sizes[sizes.length - 1];
-  return { z, rows: names.map((n, i) => balance(n, z, rooms[i], BOLD)) };
-}
-/** 이름은 모든 장에서 같은 높이에, 작품 밑선에 살짝 겹치게 적는다. 제목보다 얇은 Pretendard SemiBold라서 자리는 넉넉하게 잡힌다. */
-const plate = (rows: string[], x: number, z: number, c: Wall) => lines(rows, x, BOTTOM + z * 0.5, z, z * 1.3, { weight: 600, fill: c.ink, ls: -1 });
-
-/** 작품의 밑선을 맞춰 한 줄로 걸고 이름표를 붙인다 */
-function gallery(works: { path: string; name: string }[], others: string[], x0: number, kit: Kit, c: Wall, big: boolean) {
+/** 작품의 밑선을 맞춰 한 줄로 건다. 이름은 첫 장에 모아 적으므로 작품 밑에는 쓰지 않는다. */
+function gallery(works: string[], others: string[], x0: number, kit: Kit, c: Wall) {
   const room = R - x0, gap = 72;
-  const base = works.map((w) => Math.sqrt(ratio(w.path, kit)));
+  const base = works.map((path) => Math.sqrt(ratio(path, kit)));
   const k = (room - gap * (works.length - 1)) / base.reduce((a, b) => a + b, 0);
-  const sizes = works.map((w, i) => ({ w: base[i] * k, h: base[i] * k / ratio(w.path, kit) }));
+  const sizes = works.map((path, i) => ({ w: base[i] * k, h: base[i] * k / ratio(path, kit) }));
   const shrink = Math.min(1, (BOTTOM - TOP) / Math.max(...sizes.map((s) => s.h)));
   let x = x0;
   const frames = sizes.map((s) => { const h = Math.round(s.h * shrink), f = { x: Math.round(x), y: BOTTOM - h, w: Math.round(s.w * shrink), h }; x += f.w + gap; return f; });
-  const { z, rows } = nameplates(works.map((w) => w.name), frames.map((f) => works.length === 1 ? room : f.w), big);
-  const end = BOTTOM + z * 0.5 + (Math.max(...rows.map((l) => l.length)) - 1) * z * 1.3;
-  return works.map((w, i) => hang(w.path, kit, c, frames[i]) + dim(frames[i])).join("") + rows.map((l, i) => plate(l, frames[i].x, z, c)).join("") +
-    (others.length ? alsoToday(others, x0, end + 62, room, c) : "");
+  return works.map((path, i) => hang(path, kit, c, frames[i])).join("") + (others.length ? alsoToday(others, x0, BOTTOM + 86, room, c) : "");
 }
 const alsoToday = (names: string[], x: number, y: number, room: number, c: Wall) =>
   line("Also today", x, y, 26, { fill: c.ink, soft: true }) + lines(names.map((n) => wrap(n, LABEL, room)[0]), x, y + LABEL_LH, LABEL, LABEL_LH, { fill: c.ink });
@@ -158,32 +143,49 @@ function wallText(paras: string[], body: string, x: number, c: Wall, max = 76) {
   return out + lines(text, x, y - gap + 30 + 34, 34, 54, { fill: c.ink });
 }
 
-/** 앞에 나뭇잎 표지를 더 넣은 글인지. 표지가 두 장 이어지면 그렇다. */
+/** 앞에 메인 사진 표지를 더 넣은 글인지. 표지가 두 장 이어지면 그렇다. */
 export const hasLeaf = (slides: Slide[]) => slides[0]?.type === "cover" && slides[1]?.type === "cover";
 
-function wallCard(slides: Slide[], i: number, kit: Kit, c: Wall, leaf = false): string {
-  if (hasLeaf(slides)) return wallCard(slides.slice(1), Math.max(i - 1, 0), kit, c, i === 0);
+/** 모든 장에서 같은 자리: 굵은 제목, 이어지는 가는 선, 작은 글씨 한 줄 */
+function masthead(s: Slide, c: Wall) {
+  const { t, font } = heading(s.head), size = Math.min(58, Math.floor((R - L) / width(t, 1, font))), ink = { fill: c.ink };
+  return line(t, L - 3, 126, size, { font, ...ink, ls: -1 }) + rect(0, 156, W, 2, c.ink, 0.55) +
+    line(clean(s.left), L, 206, 28, ink) + line(s.type === "end" ? "" : clean(s.right), R, 206, 28, { ...ink, anchor: "end" });
+}
+/** 표지의 한글 제목과 안내. y는 그 아래에 이어 쓸 높이 */
+function coverText(s: Slide, z: number, room: number, c: Wall) {
+  const title = balance(s.title, z, room, BOLD).slice(0, 5), lh = z * 1.32, ink = { fill: c.ink };
+  let out = lines(title, L, TOP + z - 4, z, lh, { font: BOLD, ...ink, ls: -1 }), y = TOP + z - 4 + (title.length - 1) * lh + 82;
+  for (const block of s.info) {
+    const rows = clean(block).split("\n").flatMap((l, k) => wrap(l, k ? 27 : LABEL, room)).slice(0, 5);
+    if (y + rows.length * LABEL_LH > FLOOR - 110) break;
+    rows.forEach((l, k) => out += line(l, L, y + k * LABEL_LH, k ? 27 : LABEL, { ...ink, soft: k > 0 }));
+    y += rows.length * LABEL_LH + 38;
+  }
+  return { out, y };
+}
+const signature = (kit: Kit, c: Wall) => bear(kit.bearWhite, 182, FLOOR + 62, 220) + line(clean(kit.brand), R, FLOOR + 86, 32, { font: BOLD, fill: c.ink, anchor: "end" });
+
+/** 첫 장: 그달의 메인 사진을 가득 깔고 왼쪽에 제목과 수업 이름을 나열한다. 흰 글씨가 읽히게 왼쪽을 더 어둡게 한다. */
+function mainCard(s: Slide, kit: Kit, c: Wall) {
+  const path = s.photos[0] ?? "", { out, y } = coverText(s, 56, R - L, c);
+  const stop = (at: number, op: number) => `<stop offset="${at}" stop-color="#0E141C" stop-opacity="${op}"/>`;
+  const shade = `<defs><linearGradient id="q" x1="0" y1="0" x2="1" y2="0">${stop(0, 0.55)}${stop(0.55, 0.42)}${stop(1, 0.1)}</linearGradient></defs><rect x="0" y="0" width="${W}" height="${H}" fill="url(#q)"/>`;
+  const lh = Math.min(54, (FLOOR - 120 - y) / s.names.length), size = Math.min(31, Math.floor(lh * 0.6));
+  return (kit.photos.has(path) ? photo(path, kit, 0, 0, W, H) : `<image href="${kit.leaf ?? ""}" width="${W}" height="${H}"/>`) + shade + masthead(s, c) + out +
+    lines(s.names.map((n, i) => wrap(`${i + 1}_ ${n}`, size, R - L)[0]), L, y - 8, size, lh, { fill: c.ink, weight: 500 }) + signature(kit, c);
+}
+
+function wallCard(slides: Slide[], i: number, kit: Kit, c: Wall): string {
+  if (hasLeaf(slides)) return i === 0 ? mainCard(slides[0], kit, c) : wallCard(slides.slice(1), i - 1, kit, c);
   const s = slides[i], ink = { fill: c.ink }, has = (p?: string) => !!p && kit.photos.has(p);
   const lead = has(slides[0].photos[0]) ? slides[0].photos[0] : "";
-  let out = leaf ? `<image href="${kit.leaf ?? ""}" width="${W}" height="${H}"/>` + rect(0, 0, W, H, "#0B1A10", 0.3) : rect(0, 0, W, H, c.wall) + rect(0, FLOOR, W, H - FLOOR, c.floor) + rect(0, FLOOR, W, 2, "#000", 0.1);
-  // 다섯 장 모두 같은 자리: 굵은 제목, 이어지는 가는 선, 작은 글씨 한 줄
-  const { t, font } = heading(s.head), size = Math.min(58, Math.floor((R - L) / width(t, 1, font)));
-  out += line(t, L - 3, 126, size, { font, ...ink, ls: -1 }) + rect(0, 156, W, 2, c.ink, 0.55) +
-    line(clean(s.left), L, 206, 28, ink) + line(s.type === "end" ? "" : clean(s.right), R, 206, 28, { ...ink, anchor: "end" });
+  let out = rect(0, 0, W, H, c.wall) + rect(0, FLOOR, W, H - FLOOR, c.floor) + rect(0, FLOOR, W, 2, "#000", 0.1) + masthead(s, c);
 
   if (s.type === "cover") {
     const at = lead ? crossing(lead, kit) : null, room = at ? at.x - L - 44 : R - L, z = at ? 56 : 88;
-    if (at) out += hang(lead, kit, c, at) + (slides[1]?.type === "day" && slides[1].photos[0] === lead ? dim(at) : "");
-    const title = balance(s.title, z, room, BOLD).slice(0, 5), lh = z * 1.32;
-    out += lines(title, L, TOP + z - 4, z, lh, { font: BOLD, ...ink, ls: -1 });
-    let y = TOP + z - 4 + (title.length - 1) * lh + 82;
-    for (const block of s.info) {
-      const rows = clean(block).split("\n").flatMap((l, k) => wrap(l, k ? 27 : LABEL, room)).slice(0, 5);
-      if (y + rows.length * LABEL_LH > FLOOR - 110) break;
-      rows.forEach((l, k) => out += line(l, L, y + k * LABEL_LH, k ? 27 : LABEL, { ...ink, soft: k > 0 }));
-      y += rows.length * LABEL_LH + 38;
-    }
-    return out + bear(kit.bearWhite, 182, FLOOR + 62, 220) + line(clean(kit.brand), R, FLOOR + 86, 32, { font: BOLD, ...ink, anchor: "end" });
+    if (at) out += hang(lead, kit, c, at);
+    return out + coverText(s, z, room, c).out + signature(kit, c);
   }
 
   let x0 = L, names = s.names, photos = s.photos, at: ReturnType<typeof crossing> | null = null, shared = false;
@@ -193,16 +195,17 @@ function wallCard(slides: Slide[], i: number, kit: Kit, c: Wall, leaf = false): 
     x0 = at.rest + (s.type === "tip" ? 84 : 162);
     shared = s.type === "day" && photos[0] === lead;
     if (shared) {
-      const { z, rows } = nameplates([names[0]], [names.length > 1 ? x0 - L - 36 : R - L], names.length === 1);
-      out += dim({ ...at, x: at.x - W }) + plate(rows[0], L, z, c);
       names = names.slice(1); photos = photos.slice(1);
+      // 그림 옆 빈 벽에 이달의 한마디를 적고, 마지막 줄을 그림 밑선에 맞춘다
+      const x = at.rest + 62, said = names.length || !clean(s.body) ? [] : clean(s.body).split("\n").flatMap((l) => wrap(l, 36, R - x)).slice(0, 5);
+      out += lines(said, x, BOTTOM - 5 - (said.length - 1) * 58, 36, 58, { ...ink, weight: 500, ls: -0.4 });
     }
   }
 
   if (s.type === "day") {
-    const works = names.map((name, k) => ({ name, path: photos[k] ?? "" })).filter((w) => has(w.path));
+    const works = names.map((_, k) => photos[k] ?? "").filter(has);
     const others = names.filter((_, k) => !has(photos[k]));
-    if (works.length) return out + gallery(works, others, x0, kit, c, s.names.length === 1);
+    if (works.length) return out + gallery(works, others, x0, kit, c);
     if (shared) return others.length ? out + alsoToday(others, x0, at!.y + at!.h - 2 - others.length * LABEL_LH, R - x0, c) : out;
     return out + wallText(others, "", x0, c, at ? 54 : 76);
   }

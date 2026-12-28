@@ -9,7 +9,7 @@ export type Slide = {
   right: string;     //                    (오른쪽)
   title: string;     // 한글 제목
   body: string;
-  names: string[];   // 그날의 수업 이름. 마지막 장에서는 다음 달 수업
+  names: string[];   // 그날의 수업 이름. 전시 벽 첫 장에서는 모든 수업, 마지막 장에서는 다음 달 수업
   info: string[];    // 주간 안내 표지의 시간·가격 칸. 마지막 장에서는 다음 달 수업마다 한 줄 설명
   photos: string[];  // day는 names와 같은 순서. 빈 글자는 사진이 없는 자리
 };
@@ -31,7 +31,8 @@ function picker(library: LibraryPhoto[]) {
     used.add(p);
     return p;
   };
-  const any = () => take(library.findIndex((p) => !used.has(p.path)) + 1);
+  // 메인 사진은 작품이 아니므로 빈자리에 저절로 들어가지 않는다
+  const any = () => take(library.findIndex((p) => !used.has(p.path) && !p.label.includes("메인 사진")) + 1);
   return { take, any };
 }
 
@@ -97,25 +98,26 @@ export function relabel(slides: Slide[], brief: Brief | null, postAt: string): S
 }
 
 /** 주간 수업 안내: 표지 → 요일마다 한 장 → 마지막 장 */
-export function weekSlides(brief: Brief, picks: { cover_photo: number; class_photos: number[] }, library: LibraryPhoto[], style: Style, end: Ending, postAt: string): Slide[] {
-  const pick = picker(library);
+export function weekSlides(brief: Brief, picks: { main_photo?: number; cover_photo: number; class_photos: number[]; line?: string }, library: LibraryPhoto[], style: Style, end: Ending, postAt: string): Slide[] {
+  const pick = picker(library), wall = style === "wall";
+  const main = wall ? pick.take(picks.main_photo ?? 0) : "";
   const days = [...brief.days].sort((a, b) => a.date.localeCompare(b.date));
   // 이름표가 붙는 사진은 그 수업의 작품으로 읽히므로, 맞는 사진이 없으면 아무 사진이나 채우지 않는다
   let k = 0;
   const chosen = days.map((d) => d.classes.map(() => pick.take(picks.class_photos[k++] ?? 0)));
-  // 전시 벽 표지의 그림은 다음 장으로 이어진다. 첫날 수업이 여럿이면 그중 첫 작품을 걸어 이름표를 붙인다.
+  // 전시 벽 표지의 그림은 다음 장으로 이어진다. 첫 수업의 작품이 있으면 그것을 건다.
   const first = chosen[0][0];
-  const cover = (style !== "magazine" && days[0].classes.length > 1 && first) || pick.take(picks.cover_photo) || pick.any() || first;
+  const cover = (style !== "magazine" && first) || pick.take(picks.cover_photo) || pick.any() || first;
   const names = days.map((d) => DAYS[new Date(Date.parse(d.date)).getUTCDay()]);
   // 끝난 수업을 모아 보여 주는 글이면 수업 수 대신 몇 번째 수업인지 적는다
   const recap = Date.parse(days[days.length - 1].date) + DAY - KST <= Date.parse(postAt), weekly = new Set(names).size === 1 && days.length > 1;
   const opening = slide({ type: "cover", ...weekLabel(postAt, days[0].date, days[days.length - 1].date), left: dateRange(days[0].date, days[days.length - 1].date),
       right: recap ? "" : days.length > 4 || new Set(names).size < names.length ? `${days.length} Days` : days.length > 1 ? names.map((n) => n.slice(0, 3)).join(", ") : names[0], info: recap && weekly ? [`${days[0].date.slice(0, 4)}, ${days.length}-Week Course`, ...brief.info.filter(Boolean)] : brief.info.filter(Boolean), photos: [cover] });
   return [
-    // 전시 벽은 같은 표지를 두 번 넣는다. 첫 장은 나뭇잎 배경, 둘째 장은 초록 벽으로 그린다.
-    ...(style === "wall" ? [structuredClone(opening)] : []), opening,
+    // 전시 벽은 표지가 두 장이다. 첫 장은 그달의 메인 사진을 가득 깔고 수업 이름을 나열한다. 사진이 비면 나뭇잎을 깐다.
+    ...(wall ? [{ ...opening, info: [...opening.info], names: days.flatMap((d) => d.classes), photos: [main] }] : []), opening,
     ...days.map((d, i) => slide({ type: "day", head: names[i], left: longDate(new Date(Date.parse(d.date))),
-      right: recap ? `Class ${i + 1}` : d.classes.length > 1 ? `${d.classes.length} Classes` : "1 Class", names: d.classes, photos: chosen[i] })),
+      right: recap ? `Class ${i + 1}` : d.classes.length > 1 ? `${d.classes.length} Classes` : "1 Class", names: d.classes, photos: chosen[i], body: wall && i === 0 ? (picks.line ?? "").trim() : "" })),
     brief.next ? upcoming(brief.next, style, pick.any() || cover) : ending(end, style, pick.any() || cover),
   ];
 }
@@ -140,12 +142,9 @@ export function mergeSlides(saved: Slide[], edits: unknown, allowed: Set<string>
       photos: s.photos.map((p, k) => { const n = e.photos?.[k]; return typeof n === "string" && allowed.has(n) ? n : p; }),
     };
   });
-  // 표지에서 다음 장으로 이어지는 그림은 한쪽만 바꿔도 같이 바뀐다
-  const lead = saved[0]?.photos[0], end = saved.findIndex((s) => s.photos[0] !== lead), linked = out.slice(0, end < 0 ? out.length : end);
-  if (lead && linked.length > 1) {
-    const next = linked.map((s) => s.photos[0]).find((p) => p !== lead) ?? lead;
-    for (const s of linked) s.photos[0] = next;
-  }
+  // 표지에서 다음 장으로 이어지는 그림은 한쪽만 바꿔도 같이 바뀐다. 전시 벽의 첫 장은 메인 사진이라 따로 바뀐다.
+  const k = saved[1]?.type === "cover" ? 1 : 0, lead = saved[k]?.photos[0], pair = [out[k], out[k + 1]];
+  if (lead && lead === saved[k + 1]?.photos[0]) pair[0].photos[0] = pair[1].photos[0] = pair.map((s) => s.photos[0]).find((p) => p !== lead) ?? lead;
   return out;
 }
 

@@ -13,12 +13,12 @@ const SCHEMA = {
   photo: obj(COMMON),
   card: obj({ ...COMMON, title: str, title_en: str, tips: arr(obj({ title: str, title_en: str, body: str, photo: int })), cover_photo: int, source: str }),
   story: obj({ ...COMMON, title: str, title_en: str, cover_photo: int }),
-  week: obj({ ...COMMON, cover_photo: int, class_photos: arr(int) }),
+  week: obj({ ...COMMON, main_photo: int, cover_photo: int, class_photos: arr(int), line: str }),
 };
 type Common = { topic: string; caption: string; hashtags: string[]; blog: Blog };
 type CardDraft = Common & { title: string; title_en: string; tips: Tip[]; cover_photo: number; source: string };
 type StoryDraft = Common & { title: string; title_en: string; cover_photo: number };
-type WeekDraft = Common & { cover_photo: number; class_photos: number[] };
+type WeekDraft = Common & { main_photo: number; cover_photo: number; class_photos: number[]; line: string };
 
 const SYSTEM = `당신은 작은 공방의 인스타그램과 네이버 블로그 글을 쓰는 한국어 마케팅 작가입니다.
 이 글은 사람의 검토 없이 그대로 게시됩니다. 그래서 정확함이 가장 중요합니다.
@@ -79,7 +79,9 @@ const FORMAT = {
 - caption과 blog에는 제공된 수업과 날짜, 안내 내용을 정확히 옮깁니다. 올리는 날이 바뀔 수 있으니 "이번 주", "다음 주", "내일" 대신 날짜로 적습니다. 수업 이름만으로 알 수 없는 내용을 지어내지 않습니다.
 - 수업 날짜가 모두 게시일보다 앞서면 그 수업에서 만든 작품을 보여 주는 글로 씁니다. 신청할 수 있는 수업처럼 쓰지 않습니다.
 - class_photos: 수업 순서대로 사진 번호를 하나씩, 수업 수와 똑같은 개수로 적습니다. ${PHOTO_RULE} 그 수업의 작품이라고 볼 수 있는 사진만 고릅니다.
-- cover_photo: 표지에 쓸 사진 번호. 위쪽이 단순한 사진이 좋습니다.`,
+- main_photo: 첫 장에 가득 깔 그달의 메인 사진 번호. 설명에 "메인 사진"이라고 적힌, 그달 분위기의 사진만 고릅니다(12월은 트리 사진이었습니다). 없으면 0을 적고, 그러면 나뭇잎 사진이 들어갑니다.
+- cover_photo: 잡지 표지나, 첫 수업의 작품 사진이 없을 때 둘째 장에 쓸 사진 번호. 전시 벽은 첫 수업의 작품이 둘째 장에서 셋째 장으로 이어지므로 0을 적습니다.
+- line: 셋째 장 빈 벽에 적는 이달의 한마디. 그달 수업을 묶어 주는 말을 세 줄, 한 줄 16자 이내로 적고 줄은 \\n으로 나눕니다. 이모지는 쓰지 않습니다. 예: 건축가, 과학, 그림책, 명화.\\n출발점은 매번 달랐고,\\n작품은 이쁘게 남았어요.`,
 };
 
 // deno-lint-ignore no-explicit-any
@@ -139,6 +141,7 @@ export function readDraft(post: Post, s: Settings, draft: unknown, shelf: Librar
   if (!d.caption.trim()) throw new NeedsUser("draft.caption: 비어 있어요.");
   const common = { topic: d.topic, caption: d.caption, hashtags: d.hashtags, blog: d.blog };
   if (post.kind === "photo") return { ...common, slides: [] };
+  if (post.kind === "week" && (d as WeekDraft).line.split("\n").some((l) => [...l.trim()].length > 20)) throw new NeedsUser("draft.line: 한 줄은 16자 이내로 적어야 해요.");
   if (post.kind === "week") return { ...common, slides: weekSlides(post.brief!, d as WeekDraft, shelf, post.style, s, post.scheduled_at) };
   if (post.kind === "story") {
     const story = d as StoryDraft;

@@ -80,7 +80,7 @@ async function tick() {
         const bytes = new Uint8Array(await must(await files.download(name))!.arrayBuffer());
         loaded.set(name, { ...jpegSize(bytes)!, href: dataUri(bytes) });
       }));
-      const leaf = i === 0 && p.style === "wall" && hasLeaf(p.slides) ? dataUri(new Uint8Array(await must(await files.download(LEAF))!.arrayBuffer())) : "";
+      const leaf = i === 0 && p.style === "wall" && hasLeaf(p.slides) && !photos.has(p.slides[0].photos[0]) ? dataUri(new Uint8Array(await must(await files.download(LEAF))!.arrayBuffer())) : "";
       const { bearWhite, bearInk } = await assets();
       return saveImage(await toJpeg(slideSvg(p.slides, i, p.style, { brand: st.brand_name, photos, bearWhite, bearInk, leaf,
         picture: (path, half) => loaded.get(half ? halfSize(path) : path)! })));

@@ -358,8 +358,8 @@ function slideFields(s) {
   const small = s.type === "end" ? [f("작은 글씨", "left")] : [f("작은 글씨 왼쪽", "left"), ...(s.right ? [f("작은 글씨 오른쪽", "right")] : [])];
   const each = (name, key) => s[key].map((_, i) => [`${name} ${i + 1}`, () => s[key][i], (v) => (s[key][i] = v), true]);
   return [f("영어 제목", "head"), ...small, ...{
-    cover: () => [f("한글 제목", "title", true), ...each("안내", "info")],
-    day: () => each("수업", "names"),
+    cover: () => [f("한글 제목", "title", true), ...each("안내", "info"), ...each("수업", "names")],
+    day: () => [...each("수업", "names"), ...(s.body ? [f("한마디", "body", true)] : [])],
     tip: () => [f("한글 제목", "title", true), f("설명", "body", true)],
     end: () => [f("한글 제목", "title", true), f("설명", "body", true)],
   }[s.type]()];
