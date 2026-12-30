@@ -1376,14 +1376,25 @@
     $('themeBtn').textContent = THEME_LABELS[m];
     syncBars();
   }
-  // Browser address bar / Android app system bars follow the page's light or dark look.
+  // 맨 위 상태 바 색: 진행표·캘린더는 화면과 같은 흰색(다크 모드는 검정), 플래너는 플래너 메인 색, 키트는 바로 아래 머리 색
+  function hexOf(c) {
+    if (/^#[0-9a-f]{6}$/i.test(c || '')) return c;
+    var m = /rgba?\((\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(c || '');
+    return m ? '#' + [1, 2, 3].map(function (k) { return (+m[k]).toString(16).padStart(2, '0'); }).join('') : '';
+  }
   function syncBars() {
     var m = themeMode();
     var dark = m === 'dark' || (m === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    var color = dark ? '#0F0F10' : '#F6F6F7';
+    var color = '';
+    try {
+      if (cur === '#/plan') color = hexOf(localStorage.getItem('sunaPlanner.themeColor')) || '#92675C';
+      else if (cur === '#/kit') color = hexOf($('subKit').firstChild.contentWindow.sunaKit.topColor());
+    } catch (e) {}
+    if (!color) color = dark ? '#0F0F10' : '#F6F6F7';
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = color;
-    try { if (window.SunaApp) window.SunaApp.setBars(color, !dark); } catch (e) {}
+    if (meta && meta.content !== color) meta.content = color;
+    var n = parseInt(color.slice(1), 16), light = (n >> 16) * 0.299 + (n >> 8 & 255) * 0.587 + (n & 255) * 0.114 > 150;
+    try { if (window.SunaApp) window.SunaApp.setBars(color, light); } catch (e) {}
   }
   try {
     var mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -1683,6 +1694,7 @@
     $('planBtn').classList.toggle('on', sub === 'plan');
     $('navAdd').hidden = !!sub || cur === '#/cal';
     document.body.classList.toggle('insub', !!sub);
+    syncBars();
   }
   function route() {
     flushSave();
@@ -1790,7 +1802,7 @@
   });
   // 안드로이드 앱(APK)의 뒤로 가기 버튼도 같은 순서로 움직여요. false면 앱을 닫아요.
   window.__androidBack = window.appBack = function () { if (leaving) return false; goBack(); return true; };
-  window.sunaNav = { prev: function () { prev(); mark(); } };
+  window.sunaNav = { prev: function () { prev(); mark(); }, bar: syncBars };
   watchTaps(window);
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[href^="#/"]');
@@ -1799,6 +1811,7 @@
   $('detailBack').addEventListener('click', function () { goBack(); mark(); });
   // Another tab changed the data: pick it up unless we're mid-edit.
   window.addEventListener('storage', function (e) {
+    if (/^sunaPlanner\.theme/.test(e.key || '')) { syncBars(); return; }
     if (!$('calView').hidden && (e.key === PLAN_KEY || /^(db:|courses-local|kits-local)/.test(e.key || ''))) { renderCal(); return; }
     if (e.key !== LS_KEY || !$('editView').hidden) return;
     state = load(); route();

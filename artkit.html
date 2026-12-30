@@ -1020,6 +1020,7 @@ function draw(){
   if(S.bind)S.bind(route.p||{});
   hydratePics($("#screen"));
   renderTabbar();
+  try{if(window.parent!==window&&window.parent.sunaNav)window.parent.sunaNav.bar()}catch(e){}
 }
 function refresh(){
   renderTabbar();
@@ -1951,9 +1952,16 @@ let tt;function toast(m,ms=2400){const t=$("#toast");t.textContent=m;t.hidden=fa
 draw();
 /* 검은 캘린더에서 키트 수업을 누르면 그 주차로, 날짜에서 새 수업을 누르면 그 날짜로 열어요 */
 window.sunaKit={
+  /* 지금 화면 맨 위(머리)의 색 — 상태 바가 이 색을 따라가요 */
+  topColor(){
+    for(let el=document.querySelector("#screen > :first-child");el;el=el.parentElement){const c=getComputedStyle(el).backgroundColor;if(c&&c!=="transparent"&&!/,\s*0\)$/.test(c))return c}
+    return "";
+  },
   week(cid,i){const open=()=>getCourse(cid)?(go("week",{cid,i},{root:true,cal:true}),true):false;if(!open())setTimeout(open,350)},
   newCourse(date){newCourse(date);hist.length=0;fromCal=true}
 };
+
+try{window.parent!==window&&window.parent.sunaNav.bar()}catch(e){}
 
 /* ---------- 공유 저장소 연결 ---------- */
 /* Claude 밖(웹사이트·APK)에서는 같은 모양으로 이 기기에 저장해요 */

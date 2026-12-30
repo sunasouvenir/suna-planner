@@ -1,6 +1,6 @@
 // 수나공방 사업 진행표 (캘린더 · 미술키트 · 플래너) — 오프라인 저장과 새 버전 받기
 const PREFIX = 'suna-planner-v';
-const CACHE_NAME = PREFIX + '35';
+const CACHE_NAME = PREFIX + '36';
 const ASSETS = ['./', './index.html', './planner.html', './artkit.html', './manifest.json', './icon-192.png', './icon-512.png'];
 const PAGES = ['', 'index.html', 'planner.html', 'artkit.html'].map(function (p) { return new URL('./' + p, self.location).pathname; });
 
